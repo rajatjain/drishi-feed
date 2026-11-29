@@ -114,21 +114,41 @@ extension EnvironmentValues {
     }
 }
 
+private struct BasketSidebarLabelStyle: LabelStyle {
+    @Environment(\.basketStyle) private var style
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.foregroundStyle(style.accent).frame(width: 16)
+            configuration.title
+        }
+    }
+}
+
 private struct BasketSelection: ViewModifier {
     @Environment(\.basketStyle) private var style
+    @Environment(\.usesBasketGlass) private var usesGlass
     let selected: Bool
+    let sidebar: Bool
 
     func body(content: Content) -> some View {
-        content
+        Group {
+            if sidebar && usesGlass {
+                content.labelStyle(BasketSidebarLabelStyle())
+            } else {
+                content
+            }
+        }
             .environment(\.basketStyle, selected ? .init(scheme: .light, accentName: style.accentName) : style)
             .foregroundStyle(selected ? style.selectionText : style.color(BasketTokens.text))
-            .listRowBackground(selected ? style.selection : Color.clear)
+            .listRowBackground(RoundedRectangle(cornerRadius: sidebar && usesGlass ? BasketTokens.radius : 0)
+                .fill(selected ? style.selection : Color.clear))
     }
 }
 
 extension View {
-    func basketSelection(_ selected: Bool) -> some View {
-        modifier(BasketSelection(selected: selected))
+    func basketSelection(_ selected: Bool, sidebar: Bool = false) -> some View {
+        modifier(BasketSelection(selected: selected, sidebar: sidebar))
     }
 }
 

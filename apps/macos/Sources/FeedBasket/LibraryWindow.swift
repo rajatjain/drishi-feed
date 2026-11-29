@@ -20,6 +20,7 @@ enum Shelf: Hashable, Codable {
 }
 
 struct LibraryWindow: View {
+    @Environment(\.usesBasketGlass) private var usesGlass
     @FocusState private var articleListFocused: Bool
     private struct AddRequest: Identifiable {
         var file: URL? = nil
@@ -561,7 +562,7 @@ struct LibraryWindow: View {
                 }
             }
             if showSubscriptions {
-                Label("All articles", systemImage: "dot.radiowaves.left.and.right").tag(Shelf.rss).basketSelection(shelf == .rss)
+                Label("All articles", systemImage: "dot.radiowaves.left.and.right").tag(Shelf.rss).basketSelection(shelf == .rss, sidebar: true)
                 let categories = store.feedCategories
                 if categories.isEmpty {
                     ForEach(visibleFeeds) { sidebarFeed($0, unread: unreadFeedIDs, nested: false) }
@@ -598,10 +599,10 @@ struct LibraryWindow: View {
             }
             sidebarSectionDivider
             sidebarHeader { Text("Library").fontWeight(.semibold) }
-            Label("Highlights", systemImage: "highlighter").tag(Shelf.highlights).basketSelection(shelf == .highlights)
-            Label("Starred", systemImage: "star").tag(Shelf.starred).basketSelection(shelf == .starred)
-            Label("Archive", systemImage: "archivebox").tag(Shelf.archive).basketSelection(shelf == .archive)
-            Label("Trash", systemImage: "trash").tag(Shelf.trash).basketSelection(shelf == .trash)
+            Label("Highlights", systemImage: "highlighter").tag(Shelf.highlights).basketSelection(shelf == .highlights, sidebar: true)
+            Label("Starred", systemImage: "star").tag(Shelf.starred).basketSelection(shelf == .starred, sidebar: true)
+            Label("Archive", systemImage: "archivebox").tag(Shelf.archive).basketSelection(shelf == .archive, sidebar: true)
+            Label("Trash", systemImage: "trash").tag(Shelf.trash).basketSelection(shelf == .trash, sidebar: true)
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -645,7 +646,7 @@ struct LibraryWindow: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(shelf == destination ? .isSelected : [])
         .tag(destination)
-        .basketSelection(shelf == destination)
+        .basketSelection(shelf == destination, sidebar: true)
     }
 
     private func sidebarFeed(_ feed: Feed, unread: Set<String>, nested: Bool) -> some View {
@@ -657,7 +658,7 @@ struct LibraryWindow: View {
                        rename: { feedRename = FeedRename(feed: feed) }, unsubscribe: { unsubscribingFeed = feed })
             .padding(.leading, nested ? 16 : 0)
             .tag(destination)
-            .basketSelection(shelf == destination)
+            .basketSelection(shelf == destination, sidebar: true)
     }
 
     @ViewBuilder private func sidebarCategory(_ title: String, id: String?, feeds: [Feed], unread: Set<String>) -> some View {
@@ -697,7 +698,7 @@ struct LibraryWindow: View {
         }
         .feedCategoryDropTarget(id)
         .tag(group)
-        .basketSelection(shelf == group)
+        .basketSelection(shelf == group, sidebar: true)
         if !collapsed || children.contains(where: { shelf == .feed($0.id) }) {
             ForEach(children) { sidebarFeed($0, unread: unread, nested: true) }
         }
@@ -737,7 +738,9 @@ struct LibraryWindow: View {
                 .buttonStyle(.plain)
                 .help(themeAction)
 
+                if usesGlass { Spacer(minLength: 0) }
                 profileMenu
+                if usesGlass { Spacer(minLength: 0) }
                 Button {
                     showingServerStatus.toggle()
                 } label: {
@@ -772,6 +775,7 @@ struct LibraryWindow: View {
                     .frame(maxWidth: 280, alignment: .leading)
                 }
 
+                if usesGlass { Spacer(minLength: 0) }
                 SettingsLink {
                     Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
                         .frame(width: 28, height: 28)
@@ -786,7 +790,7 @@ struct LibraryWindow: View {
             .padding(.horizontal, BasketTokens.spacing)
             .padding(.vertical, 5)
         }
-        .background(.bar)
+        .background { if !usesGlass { Rectangle().fill(.bar) } }
     }
 
     private func syncStatusLabel(_ title: String) -> String {

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct BasketSettings: View {
+    @Environment(\.usesBasketGlass) private var usesGlass
+    @BasketState private var selectedTab = BasketSettingsTab.connection
     @Environment(BasketStore.self) private var store
     @AppStorage(AutoReadPreference.key) private var autoReadDelay = AutoReadPreference.defaultDelay
     @BasketState private var origin: String = ""
@@ -20,7 +22,43 @@ struct BasketSettings: View {
     }
 
     var body: some View {
-        TabView {
+        Group {
+            if usesGlass {
+                VStack(spacing: 0) {
+                    BasketSettingsBar(selection: $selectedTab)
+                    Divider()
+                    page(selectedTab)
+                }
+            } else {
+                TabView(selection: $selectedTab) {
+                    ForEach(BasketSettingsTab.allCases) { tab in
+                        page(tab).tabItem { Label(tab.title, systemImage: tab.icon) }.tag(tab)
+                    }
+                }
+            }
+        }
+        .padding(BasketTokens.spacing)
+        .frame(width: 555, height: 505)
+        .modifier(BasketToastOverlay(location: .settings))
+        .onAppear { origin = store.origin.absoluteString }
+        .task(id: store.canUseAPI) {
+            await store.loadStorage()
+            if let storage = store.storage { quota = Double(storage.quota_bytes) / 1_000_000_000 }
+            if let bytes = store.storage?.pdf_quota_bytes { pdfQuota = Double(bytes) / 1_000_000_000 }
+        }
+        .alert(item: $cleanup) { item in
+            Alert(title: Text(item.rawValue), message: Text("Your article list, tags, and read status are preserved."),
+                  primaryButton: .destructive(Text("Remove")) {
+                let date = item.dated ? Calendar.current.startOfDay(for: cutoff) : nil
+                if item.backend { Task { await store.clearBackendContent(before: date) } }
+                else { store.clearOffline(before: date) }
+            }, secondaryButton: .cancel())
+        }
+    }
+
+    @ViewBuilder private func page(_ tab: BasketSettingsTab) -> some View {
+        switch tab {
+        case .connection:
             Form {
                 Section("Backend connection") {
                     TextField("Backend API URL", text: $origin)
@@ -31,16 +69,17 @@ struct BasketSettings: View {
                             .buttonStyle(BasketButton(primary: true))
                     }
                 }
-            }.formStyle(.grouped).tabItem { Label("Connection", systemImage: "network") }
+            }.formStyle(.grouped)
 
-            BasketAppearanceSettings().tabItem { Label("Appearance", systemImage: "paintpalette") }
-
+        case .appearance:
+            BasketAppearanceSettings()
+        case .reading:
             Form {
                 Stepper(value: $autoReadDelay, in: AutoReadPreference.delays) {
                     Text("Automatically mark as read after \(autoReadDelay) seconds")
                 }
-            }.formStyle(.grouped).tabItem { Label("Reading", systemImage: "book") }
-
+            }.formStyle(.grouped)
+        case .storage:
             Form {
                 Section("Offline Storage") {
                     LabeledContent("Used on this Mac", value: ByteCountFormatter.string(fromByteCount: Int64(store.offlineBytes), countStyle: .file))
@@ -77,26 +116,10 @@ struct BasketSettings: View {
                         Button("Save PDF limit") { saveLimit(pdfQuota, pdf: true) }.buttonStyle(BasketButton(primary: true))
                     }.disabled(!store.canUseAPI)
                 }
-            }.formStyle(.grouped).tabItem { Label("Storage", systemImage: "internaldrive") }
+            }.formStyle(.grouped)
 
-            DiagnosticsView().tabItem { Label("Diagnostics", systemImage: "list.bullet.rectangle") }
-        }
-        .padding(BasketTokens.spacing)
-        .frame(width: 555, height: 505)
-        .modifier(BasketToastOverlay(location: .settings))
-        .onAppear { origin = store.origin.absoluteString }
-        .task(id: store.canUseAPI) {
-            await store.loadStorage()
-            if let storage = store.storage { quota = Double(storage.quota_bytes) / 1_000_000_000 }
-            if let bytes = store.storage?.pdf_quota_bytes { pdfQuota = Double(bytes) / 1_000_000_000 }
-        }
-        .alert(item: $cleanup) { item in
-            Alert(title: Text(item.rawValue), message: Text("Your article list, tags, and read status are preserved."),
-                  primaryButton: .destructive(Text("Remove")) {
-                let date = item.dated ? Calendar.current.startOfDay(for: cutoff) : nil
-                if item.backend { Task { await store.clearBackendContent(before: date) } }
-                else { store.clearOffline(before: date) }
-            }, secondaryButton: .cancel())
+        case .diagnostics:
+            DiagnosticsView()
         }
     }
 

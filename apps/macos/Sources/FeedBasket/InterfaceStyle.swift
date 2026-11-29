@@ -21,6 +21,11 @@ private struct BasketInterfaceStyleKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    var usesBasketGlass: Bool {
+        basketInterfaceStyle.usesGlass(reduceTransparency: accessibilityReduceTransparency,
+                                       increasedContrast: colorSchemeContrast == .increased)
+    }
+
     var basketInterfaceStyle: BasketInterfaceStyle {
         get { self[BasketInterfaceStyleKey.self] }
         set { self[BasketInterfaceStyleKey.self] = newValue }
@@ -32,10 +37,7 @@ extension EnvironmentValues {
 struct BasketChrome: ViewModifier {
     enum Role { case sidebar, toolbar, floating }
 
-    @Environment(\.basketStyle) private var style
-    @Environment(\.basketInterfaceStyle) private var interfaceStyle
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.usesBasketGlass) private var usesGlass
     let role: Role
     let fallback: Color
     var radius: CGFloat = 0
@@ -47,11 +49,9 @@ struct BasketChrome: ViewModifier {
     }
 
     @ViewBuilder private var surface: some View {
-        if #available(macOS 26, *),
-           interfaceStyle.usesGlass(reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased) {
+        if #available(macOS 26, *), usesGlass {
             if role == .sidebar {
                 Rectangle().fill(.regularMaterial)
-                    .overlay(style.accent.opacity(0.04))
             } else {
                 Color.clear.glassEffect(.regular, in: .rect(cornerRadius: radius))
             }

@@ -29,12 +29,15 @@ struct LibraryAddButton: View {
 }
 
 struct LibraryAddFooter: View {
+    @Environment(\.usesBasketGlass) private var usesGlass
     @Environment(\.basketStyle) private var style
     let action: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(style.color(BasketTokens.line)).frame(height: 1).accessibilityHidden(true)
+            if !usesGlass {
+                Rectangle().fill(style.color(BasketTokens.line)).frame(height: 1).accessibilityHidden(true)
+            }
             LibraryAddButton(action: action)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, BasketTokens.spacing * 0.8)
