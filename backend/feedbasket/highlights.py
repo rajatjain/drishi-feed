@@ -51,6 +51,8 @@ def save(db, article, highlight_id, *, style, quote, color, anchor):
         anchor["document_revision"] = pdf_revision(
             article, max(quad["page"] for quad in anchor["quads"]), anchor["document_revision"],
         )
+    if anchor["kind"] == "epub" and article.pdf_digest and anchor["document_revision"] != article.pdf_digest:
+        raise HighlightConflict("This highlight belongs to another edition of the book.")
     record = {"article_id": article.id, "style": style, "quote": quote, "color": color.lower(), "anchor": anchor}
     if existing := get(db, article.account_id, highlight_id):
         if any(getattr(existing, field) != value for field, value in record.items()):

@@ -59,7 +59,7 @@ private struct BasketAppearancePreview: View {
             VStack(alignment: .leading, spacing: 12) {
                 FeedBasketWordmark(compact: true)
                 Label("All articles", systemImage: "bookmark")
-                Label("PDFs", systemImage: "doc.richtext")
+                Label("Documents", systemImage: "doc.richtext")
                 Label("Starred", systemImage: "star")
                 Spacer(minLength: 0)
             }
@@ -81,7 +81,7 @@ private struct BasketAppearancePreview: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Your reading space").font(.system(size: 18, weight: .bold, design: .serif))
-                    Text("Articles, feeds, and PDFs in one place.")
+                    Text("Articles, feeds, and documents in one place.")
                         .font(.system(size: 12, design: .serif))
                     TagLabel(tag: "reading")
                 }.padding(12)

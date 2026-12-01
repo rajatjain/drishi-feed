@@ -639,16 +639,21 @@ def test_manual_reader_refresh_preserves_existing_rss_body_on_failure(library_ba
     assert detail["read"] and detail["starred"] and detail["tags"] == ["weekend"]
 
 
-def test_article_extraction_discovers_extensionless_pdf(library_backend, publisher):
+@pytest.mark.parametrize(("kind", "media", "content"), [
+    ("pdf", "application/pdf", b"%PDF-1.7"),
+    ("epub", "application/epub+zip", b""),
+    ("epub", "application/octet-stream", (DATA / "river-guide.epub").read_bytes()),
+])
+def test_article_extraction_discovers_extensionless_document(library_backend, publisher, kind, media, content):
     client, _, _ = library_backend
-    publisher.routes["/download"] = (200, {"Content-Type": "application/pdf"}, b"%PDF-1.7\n")
+    publisher.routes["/download"] = (200, {"Content-Type": media}, content)
     url = publisher.origin + "/download"
     article = client.post("/api/v1/articles", json={"url": url, "tags": ["research"]}).json()["article"]
     path = f"/api/v1/articles/{article['id']}"
     queued = client.post(path + "/extract").json()["job_id"]
     run_job(library_backend, publisher, queued)
     detail = client.get(path).json()
-    assert detail["document_type"] == "pdf"
+    assert detail["document_type"] == kind
     assert detail["url"] == url and detail["tags"] == ["research"] and detail["body_html"] is None
     assert client.post(path + "/extract").status_code == 415
 

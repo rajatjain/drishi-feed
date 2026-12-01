@@ -10,7 +10,7 @@ from .db import (
     Account, Article, ArticleRedirect, ArticleTag, ArticleURL, Feed, FeedEntry, PurgedFeedEntry,
     changed, enqueue, now,
 )
-from .extraction import clean_text, normalize_url, pdf_url
+from .extraction import clean_text, normalize_url, document_format
 
 WORD_COUNT_BLOCKS = {
     "article", "section", "div", "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -84,8 +84,8 @@ def merge_alias(db, article, url):
 
     for model in (ArticleURL, FeedEntry, ArticleRedirect):
         db.execute(update(model).where(model.article_id == loser.id).values(article_id=winner.id))
-    if loser.document_type == "pdf" and winner.document_type != "pdf":
-        mark_pdf_link(db, winner, loser.url)
+    if loser.document_type != "article" and winner.document_type == "article":
+        mark_document_link(db, winner, loser.url, loser.document_type)
     if loser.position_updated_at > winner.position_updated_at:
         winner.reading_position, winner.position_updated_at = loser.reading_position, loser.position_updated_at
     highlights.move(db, loser, winner)
@@ -102,10 +102,10 @@ def merge_alias(db, article, url):
     return winner
 
 
-def promote_saved_pdf(db, article):
+def promote_saved_document(db, article, kind):
     url = article.submitted_url or article.url
     exact = normalize_url(url, keep_query=True)
-    return mark_pdf_link(db, merge_alias(db, article, exact), url)
+    return mark_document_link(db, merge_alias(db, article, exact), url, kind)
 
 
 def tags_for(db, article_id):
@@ -126,8 +126,8 @@ def set_tags(db, article, tags, *, replace):
     return clean != existing if replace else bool(clean - existing)
 
 
-def mark_pdf_link(db, article, url):
-    if article.document_type == "pdf":
+def mark_document_link(db, article, url, kind):
+    if article.document_type != "article":
         return article
     exact = normalize_url(url, keep_query=True)
     ordinary = normalize_url(url)
@@ -139,7 +139,7 @@ def mark_pdf_link(db, article, url):
             db.delete(alias)
     if article.title == article.url:
         article.title = url
-    article.document_type = "pdf"
+    article.document_type = kind
     article.url = url
     article.content_status = "ready"
     article.body, article.body_bytes, article.extractor = None, 0, None
@@ -147,9 +147,9 @@ def mark_pdf_link(db, article, url):
     return article
 
 
-def locate_saved_link(db, account_id, exact, ordinary, *, is_pdf):
+def locate_saved_link(db, account_id, exact, ordinary, *, is_document):
     if article := article_for_url(db, account_id, exact):
-        if is_pdf and article.document_type == "article" and article.submitted_url:
+        if is_document and article.document_type == "article" and article.submitted_url:
             submitted = normalize_url(article.submitted_url, keep_query=True)
             if submitted != exact:
                 # An article alias can omit tracking parameters that a PDF's signature uses.
@@ -161,22 +161,22 @@ def locate_saved_link(db, account_id, exact, ordinary, *, is_pdf):
         return article
     candidate = article_for_url(db, account_id, ordinary) if ordinary != exact else None
     if candidate and candidate.document_type == "article":
-        if not is_pdf or (candidate.submitted_url and normalize_url(candidate.submitted_url, keep_query=True) == exact):
+        if not is_document or (candidate.submitted_url and normalize_url(candidate.submitted_url, keep_query=True) == exact):
             return candidate
-    return locate(db, account_id, exact if is_pdf or candidate else ordinary)
+    return locate(db, account_id, exact if is_document or candidate else ordinary)
 
 
 def save_article(db, account_id, url, title, tags, *, document_type="article", subscribe=False):
     exact = normalize_url(url, keep_query=True)
-    is_pdf = document_type == "pdf" or pdf_url(exact)
-    article = locate_saved_link(db, account_id, exact, normalize_url(url), is_pdf=is_pdf)
-    if subscribe and (is_pdf or article.document_type == "pdf"):
-        raise ValueError("PDF links cannot be saved with a subscription.")
+    kind = document_type if document_type != "article" else document_format(exact)
+    article = locate_saved_link(db, account_id, exact, normalize_url(url), is_document=bool(kind))
+    if subscribe and (kind or article.document_type != "article"):
+        raise ValueError("Document links cannot be saved with a subscription.")
     if article.content_status == "deleting":
-        raise ValueError("This PDF is being deleted")
-    converted = is_pdf and article.document_type != "pdf"
+        raise ValueError("This document is being deleted")
+    converted = kind and article.document_type == "article"
     if converted:
-        article = mark_pdf_link(db, article, url.strip())
+        article = mark_document_link(db, article, url.strip(), kind)
     first_save = article.saved_at is None
     reopen = article.read or article.location != "inbox"
     tags_changed = set_tags(db, article, tags, replace=False)
@@ -334,8 +334,8 @@ def serialize_article(article, tags, feeds, *, body=False):
         "word_count": article.word_count,
     }
     data["document_type"] = article.document_type
-    if article.document_type == "pdf":
-        data["pdf"] = {
+    if article.document_type != "article":
+        data["pdf" if article.document_type == "pdf" else "document"] = {
             "source": "upload" if article.pdf_key else "link",
             "filename": article.pdf_filename,
             "size_bytes": article.pdf_bytes,

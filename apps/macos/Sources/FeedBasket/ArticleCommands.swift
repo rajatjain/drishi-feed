@@ -52,9 +52,13 @@ enum ArticleBatchAction: CaseIterable {
         }
     }
 
+    static func visible(for articles: [Article]) -> [Self] {
+        allCases.filter { $0 != .read || articles.contains { !$0.isDocument } }
+    }
+
     func allows(_ article: Article) -> Bool {
         switch self {
-        case .read: !article.read
+        case .read: !article.isDocument && !article.read
         case .archive: ArticleAction.archive.allows(article)
         case .trash: ArticleAction.trash.allows(article)
         }
@@ -111,8 +115,12 @@ enum ArticleRowAction: CaseIterable {
         }
     }
 
+    static func visible(for article: Article) -> [Self] {
+        allCases.filter { $0 != .readStatus || !article.isDocument }
+    }
+
     func allows(_ article: Article) -> Bool {
-        article.pdf?.deletion_pending != true && (articleAction?.allows(article) ?? true)
+        article.fileMetadata?.deletion_pending != true && (articleAction?.allows(article) ?? !article.isDocument)
     }
 }
 

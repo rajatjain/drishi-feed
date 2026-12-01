@@ -9,7 +9,7 @@ enum Shelf: Hashable, Codable {
         case .rss, .saved: "All articles"
         case .feed: "Subscription"
         case .category: "Uncategorized"
-        case .pdfs: "PDFs"
+        case .pdfs: "Documents"
         case .highlights: "Highlights"
         case .tag(let name): name
         case .starred: "Starred"
@@ -44,17 +44,18 @@ struct LibraryWindow: View {
     @BasketState private var scrollTarget: String? = nil
     @BasketState private var columns: NavigationSplitViewVisibility = NavigationSplitViewVisibility.all
     @BasketState private var readerFocused = false
-    @BasketState private var showSubscriptions: Bool = true
+    @AppStorage("sidebarSubscriptionsExpanded") private var showSubscriptions = true
     @BasketState private var creatingFeedCategory = false
     @BasketState private var renamingFeedCategory: FeedCategory?
     @BasketState private var deletingFeedCategory: FeedCategory?
     @BasketState private var collapsedFeedCategories: Set<Shelf> = []
-    @BasketState private var showSaved: Bool = true
+    @AppStorage("sidebarReadLaterExpanded") private var showSaved = true
+    @AppStorage("sidebarLibraryExpanded") private var showLibrary = true
     @BasketState private var feedRename: FeedRename? = nil
     @BasketState private var addRequest: AddRequest? = nil
     @BasketState private var highlightSelection: String? = nil
     @BasketState private var savedSelection: String? = nil
-    @BasketState private var deletingPDF: Article? = nil
+    @BasketState private var deletingDocument: Article? = nil
     @BasketState private var documentType: String = "All"
     @BasketState private var unsubscribingFeed: Feed? = nil
     @BasketState private var source: String = "All"
@@ -75,7 +76,9 @@ struct LibraryWindow: View {
     @BasketState private var username = ""
 
     private var current: Shelf { shelf ?? .rss }
-    private var readFilter: String { readFilters[current] ?? "Unread" }
+    private var readFilter: String {
+        readFilters[current] ?? (current == .rss || current == .saved ? "All" : "Unread")
+    }
 
     private func setReadFilter(_ value: String) {
         guard value != readFilter else { return }
@@ -125,25 +128,32 @@ struct LibraryWindow: View {
                 return article.feed_ids.contains { feedID in
                     store.library.feeds[feedID].map { $0.category_id == id } ?? false
                 }
-            case .saved: return saved && !article.isPDF
-            case .pdfs: return saved && article.isPDF
+            case .saved: return saved && !article.isDocument
+            case .pdfs: return saved && article.isDocument
             case .tag(let tag): return saved && article.tags.contains(tag)
             default: return false
             }
         }
     }
 
-    private var hasMixedTypes: Bool { Set(documentShelf.map(\.isPDF)).count > 1 }
+    private func offersReadFilter(_ types: Set<String>) -> Bool {
+        guard !hasSourceFilter, current != .pdfs else { return false }
+        if types.count > 1 { return documentType == "Articles" }
+        return types.isEmpty || types.contains("Articles")
+    }
 
-    private func filtered(_ documents: [Article], mixed: Bool) -> [Article] {
-        documents.filter { article in
+    private func filtered(_ documents: [Article], types: Set<String>? = nil) -> [Article] {
+        let types = types ?? Set(documents.map(\.typeLabel))
+        let filterRead = offersReadFilter(types)
+        return documents.filter { article in
             if hasSourceFilter {
                 if source == "Subscriptions" && !article.feed_ids.contains(where: { store.library.feeds[$0] != nil }) { return false }
-                if source == "Read Later" && article.saved_at == nil { return false }
-            } else if !selection.contains(article.id) && !matchesReadFilter(article) {
+                if source == "Read Later" && (article.saved_at == nil || article.isDocument) { return false }
+                if source == "Documents" && !article.isDocument { return false }
+            } else if filterRead && !selection.contains(article.id) && !matchesReadFilter(article) {
                 return false
             }
-            return !mixed || documentType == "All" || article.isPDF == (documentType == "PDFs")
+            return types.count < 2 || documentType == "All" || article.typeLabel == documentType
         }.sorted { left, right in
             let saved: Bool
             switch current { case .saved, .pdfs, .tag: saved = true; default: saved = false }
@@ -158,14 +168,24 @@ struct LibraryWindow: View {
             .onChange(of: store.feedCategories.map(\.id)) { _, ids in
                 if case .category(let id?) = current, !ids.contains(id) { shelf = .rss }
             }
+            .alert("Sign in", isPresented: $showingSignIn) {
+                TextField("Username", text: $username)
+                Button("Sign in") { store.signIn(username) }
+                    .disabled(username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Create account") { store.signIn(username, create: true) }
+                    .disabled(username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("Enter your username. Choose Create account to register a new one.")
+            }
             .sheet(isPresented: $creatingFeedCategory) { FeedCategoryNameSheet() }
             .feedCategoryDialogs(renaming: $renamingFeedCategory, deleting: $deletingFeedCategory)
     }
 
     private var libraryBody: some View {
         let documents = documentShelf
-        let mixed = Set(documents.map(\.isPDF)).count > 1
-        let articles = filtered(documents, mixed: mixed)
+        let types = Set(documents.map(\.typeLabel))
+        let articles = filtered(documents, types: types)
         let displayed = articles.prefix(limit)
         let selectedArticles = displayed.filter { selection.contains($0.id) }
         let highlight = current == .highlights ? highlightSelection.flatMap { store.library.highlights?[$0] } : nil
@@ -189,7 +209,7 @@ struct LibraryWindow: View {
                             HighlightsShelf(selection: $highlightSelection, filters: $highlightFilters,
                                             restartListTarget: $restartListTarget, listPosition: listPosition)
                         } else {
-                            articleList(articles, selectedArticles: selectedArticles, mixed: mixed)
+                            articleList(articles, selectedArticles: selectedArticles, types: types)
                         }
                     }
                         .navigationSplitViewColumnWidth(min: 230, ideal: 285, max: 380)
@@ -209,7 +229,7 @@ struct LibraryWindow: View {
                         } else if selectedArticles.count > 1 {
                             BasketEmpty(title: "\(selectedArticles.count) articles selected", icon: "doc.on.doc")
                         } else {
-                            BasketEmpty(title: current == .highlights ? "Select a highlight" : current == .pdfs ? "Select a PDF" : "Select an item",
+                            BasketEmpty(title: current == .highlights ? "Select a highlight" : current == .pdfs ? "Select a document" : "Select an item",
                                         icon: current == .highlights ? "highlighter" : "doc.text")
                         }
                     }
@@ -278,7 +298,9 @@ struct LibraryWindow: View {
             else { selection = []; scrollTarget = nil }
             savedSelection = nil
         }
-        .onChange(of: mixed) { if !mixed { documentType = "All" } }
+        .onChange(of: types) {
+            if !types.contains(documentType) { documentType = "All" }
+        }
         .onChange(of: displayed.map(\.id)) { _, ids in selection.formIntersection(ids) }
         .onChange(of: article == nil) { if article == nil { readerFocused = false } }
         .onChange(of: reading, initial: true) {
@@ -297,22 +319,12 @@ struct LibraryWindow: View {
             deletingFeedCategory = nil
             collapsedFeedCategories = []
             addRequest = nil
-            deletingPDF = nil
+            deletingDocument = nil
             savedSelection = nil
             highlightSelection = nil
             unsubscribingFeed = nil
             selection = []
             scrollTarget = nil
-        }
-        .alert("Sign in", isPresented: $showingSignIn) {
-            TextField("Username", text: $username)
-            Button("Sign in") { store.signIn(username) }
-                .disabled(username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Create account") { store.signIn(username, create: true) }
-                .disabled(username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Enter your username. Choose Create account to register a new one.")
         }
         .sheet(item: $feedRename) { RenameFeedSheet(feed: $0.feed) }
         .sheet(item: $addRequest) { request in
@@ -321,7 +333,7 @@ struct LibraryWindow: View {
                 shelf = .feed(feed.id)
             }
         }
-        .alert(item: $deletingPDF, content: deletePDFAlert)
+        .alert(item: $deletingDocument, content: deleteDocumentAlert)
         .confirmationDialog("Unsubscribe from \(unsubscribingFeed?.title ?? "this feed")?",
                             isPresented: Binding(get: { unsubscribingFeed != nil }, set: {
                                 if !$0 { unsubscribingFeed = nil }
@@ -332,13 +344,13 @@ struct LibraryWindow: View {
         }
     }
 
-    private func deletePDFAlert(_ document: Article) -> Alert {
-        let message = document.pdf?.source == "upload"
-            ? "The PDF will be deleted from Cloudflare R2 and its highlights will be removed from your library."
+    private func deleteDocumentAlert(_ document: Article) -> Alert {
+        let message = document.fileMetadata?.source == "upload"
+            ? "The document will be deleted from Cloudflare R2 and its highlights will be removed from your library."
             : "The saved link and its highlights will be removed from your library."
-        return Alert(title: Text("Permanently delete PDF?"), message: Text(message),
+        return Alert(title: Text("Permanently delete document?"), message: Text(message),
                      primaryButton: .destructive(Text("Delete Permanently")) {
-                         Task { await store.permanentlyDeletePDF(document) }
+                         Task { await store.permanentlyDeleteDocument(document) }
                      }, secondaryButton: .cancel())
     }
 
@@ -354,9 +366,8 @@ struct LibraryWindow: View {
     }
 
     private func openSavedItem(_ article: Article) {
-        showSaved = true
         readerFocused = false
-        let destination: Shelf = article.isPDF ? .pdfs : .saved
+        let destination: Shelf = article.isDocument ? .pdfs : .saved
         if shelf == destination { selectSavedItem(article.id) }
         else {
             savedSelection = article.id
@@ -365,8 +376,9 @@ struct LibraryWindow: View {
     }
 
     private func selectSavedItem(_ id: String) {
+        if documentType != "All", store.article(id)?.typeLabel != documentType { documentType = "All" }
         selection = [id]
-        if let index = filtered(documentShelf, mixed: hasMixedTypes).firstIndex(where: { $0.id == id }) {
+        if let index = filtered(documentShelf).firstIndex(where: { $0.id == id }) {
             limit = max(limit, index + 1)
         }
         scrollTarget = id
@@ -419,12 +431,12 @@ struct LibraryWindow: View {
         }
         highlightFilters = snapshot.highlights
         let documents = documentShelf
-        let mixed = Set(documents.map(\.isPDF)).count > 1
-        documentType = mixed ? snapshot.documentType : "All"
+        let types = Set(documents.map(\.typeLabel))
+        documentType = types.count > 1 && types.contains(snapshot.documentType) ? snapshot.documentType : "All"
         source = snapshot.source
         let available = Set(documents.map(\.id))
         selection = snapshot.selection.intersection(available)
-        let ids = filtered(documents, mixed: mixed).map(\.id)
+        let ids = filtered(documents, types: types).map(\.id)
         selection.formIntersection(ids)
         let highlight = snapshot.highlightID.flatMap { store.library.highlights?[$0] }.flatMap { highlight -> Highlight? in
             guard let article = store.article(highlight.article_id), article.location != "trash" else { return nil }
@@ -469,10 +481,13 @@ struct LibraryWindow: View {
 
     private func reader(_ article: Article, highlight: Highlight?) -> some View {
         Group {
-            if article.isPDF {
+            if article.document_type == "epub" {
+                EPUBReader(article: article, highlight: highlight, isFocused: readerFocused, focus: toggleReaderFocus,
+                           perform: { perform($0, on: article) }, delete: { deletingDocument = article }, leave: escapeReader)
+            } else if article.isPDF {
                 PDFReader(article: article, highlight: highlight, tags: tags, isFocused: readerFocused,
                           focus: toggleReaderFocus, perform: { perform($0, on: article) },
-                          delete: { deletingPDF = article }, leave: escapeReader,
+                          delete: { deletingDocument = article }, leave: escapeReader,
                           restartReader: restartReader)
             } else {
                 ArticleReader(article: article, highlight: highlight, isFocused: readerFocused, focus: toggleReaderFocus,
@@ -531,7 +546,7 @@ struct LibraryWindow: View {
         var feedIDs = Set<String>()
         for cached in store.library.articles.values where !cached.feed_ids.isEmpty {
             let article = pendingArticleIDs.contains(cached.id) ? store.article(cached.id) ?? cached : cached
-            if article.location == "inbox" && !article.read {
+            if !article.isDocument && article.location == "inbox" && !article.read {
                 feedIDs.formUnion(article.feed_ids)
             }
         }
@@ -545,11 +560,11 @@ struct LibraryWindow: View {
         let visibleFeeds = showAllSidebarFeeds ? subscriptions : subscriptions.filter { feed in
             unreadFeedIDs.contains(feed.id) || shelf == .feed(feed.id)
         }
-        return List(selection: $shelf) {
+        // Removing a visible sidebar row should preserve its open shelf.
+        return List(selection: Binding(get: { shelf }, set: { if let destination = $0 { shelf = destination } })) {
             sidebarHeader {
                 HStack {
-                    disclosure("Subscriptions", expanded: $showSubscriptions)
-                    Spacer()
+                    sectionDestination("Subscriptions", shelf: .rss, expanded: $showSubscriptions)
                     Button {
                         creatingFeedCategory = true
                     } label: {
@@ -561,8 +576,8 @@ struct LibraryWindow: View {
                     .help("New Category")
                 }
             }
+            .basketSelection(current == .rss, sidebar: true)
             if showSubscriptions {
-                Label("All articles", systemImage: "dot.radiowaves.left.and.right").tag(Shelf.rss).basketSelection(shelf == .rss, sidebar: true)
                 let categories = store.feedCategories
                 if categories.isEmpty {
                     ForEach(visibleFeeds) { sidebarFeed($0, unread: unreadFeedIDs, nested: false) }
@@ -589,20 +604,31 @@ struct LibraryWindow: View {
                 }
             }
             sidebarSectionDivider
-            sidebarHeader { disclosure("Read Later", expanded: $showSaved) }
+            sidebarHeader { sectionDestination("Read Later", shelf: .saved, expanded: $showSaved) }
+                .basketSelection(current == .saved, sidebar: true)
             if showSaved {
-                sidebarSavedShelf("All articles", systemImage: "bookmark", destination: .saved, unread: unreadSavedShelves)
-                sidebarSavedShelf("PDFs", systemImage: "doc.richtext", destination: .pdfs, unread: unreadSavedShelves)
                 ForEach(tags, id: \.self) { tag in
-                    sidebarSavedShelf(tag, systemImage: "tag", destination: .tag(tag), unread: unreadSavedShelves)
+                    sidebarDestination(tag, systemImage: "tag", destination: .tag(tag), hasUnread: unreadSavedShelves.contains(.tag(tag)))
                 }
             }
             sidebarSectionDivider
-            sidebarHeader { Text("Library").fontWeight(.semibold) }
-            Label("Highlights", systemImage: "highlighter").tag(Shelf.highlights).basketSelection(shelf == .highlights, sidebar: true)
-            Label("Starred", systemImage: "star").tag(Shelf.starred).basketSelection(shelf == .starred, sidebar: true)
-            Label("Archive", systemImage: "archivebox").tag(Shelf.archive).basketSelection(shelf == .archive, sidebar: true)
-            Label("Trash", systemImage: "trash").tag(Shelf.trash).basketSelection(shelf == .trash, sidebar: true)
+            sidebarDestination("Documents", systemImage: "doc.richtext", destination: .pdfs)
+            sidebarSectionDivider
+            sidebarHeader {
+                Button { showLibrary.toggle() } label: {
+                    Label("Library", systemImage: showLibrary ? "chevron.down" : "chevron.right")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showLibrary ? "Expanded" : "Collapsed")
+            }
+            if showLibrary {
+                sidebarDestination("Highlights", systemImage: "highlighter", destination: .highlights)
+                sidebarDestination("Starred", systemImage: "star", destination: .starred)
+                sidebarDestination("Archive", systemImage: "archivebox", destination: .archive)
+                sidebarDestination("Trash", systemImage: "trash", destination: .trash)
+            }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -631,17 +657,16 @@ struct LibraryWindow: View {
         var shelves = Set<Shelf>()
         for cached in store.library.articles.values {
             let article = pendingArticleIDs.contains(cached.id) ? store.article(cached.id) ?? cached : cached
-            guard article.saved_at != nil, article.location == "inbox", !article.read else { continue }
-            shelves.insert(article.isPDF ? .pdfs : .saved)
+            guard !article.isDocument, article.saved_at != nil, article.location == "inbox", !article.read else { continue }
             shelves.formUnion(article.tags.map { .tag($0) })
         }
         return shelves
     }
 
-    private func sidebarSavedShelf(_ title: String, systemImage: String, destination: Shelf, unread: Set<Shelf>) -> some View {
+    private func sidebarDestination(_ title: String, systemImage: String, destination: Shelf, hasUnread: Bool = false) -> some View {
         Button { shelf = destination } label: {
             SidebarUnreadLabel(title: title, systemImage: systemImage,
-                               selected: shelf == destination, hasUnread: unread.contains(destination))
+                               selected: shelf == destination, hasUnread: hasUnread)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(shelf == destination ? .isSelected : [])
@@ -668,16 +693,10 @@ struct LibraryWindow: View {
         let category = id.flatMap { store.library.feedCategories?[$0] }
         SidebarRowWithActions(menuTitle: "Category actions for " + title, showsActions: category != nil) {
             HStack(spacing: 5) {
-                Button {
+                sidebarChevron(title, expanded: !collapsed) {
                     if collapsed { collapsedFeedCategories.remove(group) }
                     else { collapsedFeedCategories.insert(group) }
-                } label: {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 16, height: 20)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(collapsed ? "Expand " + title : "Collapse " + title)
                 Button {
                     shelf = group
                 } label: {
@@ -807,15 +826,29 @@ struct LibraryWindow: View {
             .listRowSeparator(.hidden)
     }
 
-    private func disclosure(_ title: String, expanded: Binding<Bool>) -> some View {
-        Button {
-            expanded.wrappedValue.toggle()
-        } label: {
-            Label(title, systemImage: expanded.wrappedValue ? "chevron.down" : "chevron.right")
-        }.buttonStyle(.plain)
+    private func sidebarChevron(_ title: String, expanded: Bool, toggle: @escaping () -> Void) -> some View {
+        Button(action: toggle) {
+            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .frame(width: 16, height: 20)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel((expanded ? "Collapse " : "Expand ") + title)
     }
 
-    private func articleList(_ articles: [Article], selectedArticles: [Article], mixed: Bool) -> some View {
+    private func sectionDestination(_ title: String, shelf destination: Shelf, expanded: Binding<Bool>) -> some View {
+        HStack(spacing: 5) {
+            sidebarChevron(title, expanded: expanded.wrappedValue) { expanded.wrappedValue.toggle() }
+            Button { shelf = destination } label: {
+                Text(title).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(current == destination ? .isSelected : [])
+        }
+    }
+
+    private func articleList(_ articles: [Article], selectedArticles: [Article], types: Set<String>) -> some View {
+        let filterRead = offersReadFilter(types)
         return VStack(alignment: .leading, spacing: 0) {
             LibraryPaneHeader(horizontalInset: BasketTokens.spacing * 1.4) {
                 HStack {
@@ -829,15 +862,15 @@ struct LibraryWindow: View {
                                  unsubscribe: { unsubscribingFeed = feed })
                             .id(feed.id)
                     }
-                    LibraryFilter(groups: (mixed ? [
-                        .init(title: "Type", options: ["All", "Articles", "PDFs"],
+                    LibraryFilter(groups: (types.count > 1 ? [
+                        .init(title: "Type", options: ["All"] + types.sorted(),
                               selection: $documentType, firstOptionLabel: "All types"),
                     ] : []) + (hasSourceFilter ? [
-                        .init(title: "Source", options: ["All", "Subscriptions", "Read Later"], selection: $source),
-                    ] : [
+                        .init(title: "Source", options: ["All", "Subscriptions", "Read Later", "Documents"], selection: $source),
+                    ] : filterRead ? [
                         .init(title: "Read status", options: ["All", "Unread", "Read"],
                               selection: Binding(get: { readFilter }, set: setReadFilter)),
-                    ]))
+                    ] : []))
                 }
             }
             if selectedArticles.count > 1 {
@@ -849,11 +882,11 @@ struct LibraryWindow: View {
             if articles.isEmpty {
                 if let feed = currentFeed {
                     emptyFeed(feed)
-                } else if !hasSourceFilter && readFilter != "All" {
+                } else if filterRead && readFilter != "All" {
                     emptyReadFilter
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    BasketEmpty(title: current == .pdfs ? "No PDFs" : "No items", icon: "tray")
+                    BasketEmpty(title: current == .pdfs ? "No documents" : "No items", icon: "tray")
                 }
             } else {
                 ScrollViewReader { proxy in
@@ -881,20 +914,20 @@ struct LibraryWindow: View {
                     .contextMenu(forSelectionType: String.self) { ids in
                         let targets = articles.prefix(limit).filter { ids.contains($0.id) }
                         if targets.count == 1, let article = targets.first {
-                            if article.isPDF && article.location == "trash" {
-                                Button("Delete Permanently…", role: .destructive) { deletingPDF = article }
-                                    .disabled(!store.canUseAPI || article.pdf?.deletion_pending == true)
+                            if article.isDocument && article.location == "trash" {
+                                Button("Delete Permanently…", role: .destructive) { deletingDocument = article }
+                                    .disabled(!store.canUseAPI || article.fileMetadata?.deletion_pending == true)
                             }
                             ForEach(ArticleRowAction.allCases.filter { $0.allows(article) }, id: \.self) { action in
                                 Button(action.title(for: article)) { performRowAction(action, on: article) }
                             }
-                            if article.location == "trash" && !article.isPDF {
+                            if article.location == "trash" && !article.isDocument {
                                 Button("Restore to Inbox") { store.restoreToInbox(article.id) }
                             } else if ArticleAction.trash.allows(article) {
                                 Button("Move to Trash", role: .destructive) { perform(.trash, on: article) }
                             }
                         } else if targets.count > 1 {
-                            ForEach(ArticleBatchAction.allCases, id: \.self) { action in
+                            ForEach(ArticleBatchAction.visible(for: targets), id: \.self) { action in
                                 Button(action.title, role: action == .trash ? .destructive : nil) {
                                     performBatch(action, on: targets)
                                 }
@@ -926,8 +959,7 @@ struct LibraryWindow: View {
 
     private var emptyReadFilter: some View {
         VStack(spacing: BasketTokens.spacing) {
-            let noun = current == .pdfs ? "PDFs" : "items"
-            Text(readFilter == "All" ? "No \(noun)" : "No \(readFilter.lowercased()) \(noun)")
+            Text(readFilter == "All" ? "No items" : "No \(readFilter.lowercased()) items")
                 .font(.headline)
             if readFilter != "All" {
                 Button("Show all") { setReadFilter("All") }.buttonStyle(.link)
@@ -963,7 +995,7 @@ struct LibraryWindow: View {
         case .star:
             store.change(Mutation(articleID: latest.id, starred: !latest.isStarred))
         case .archive, .trash:
-            let articles = selected == latest.id ? filtered(documentShelf, mixed: hasMixedTypes) : []
+            let articles = selected == latest.id ? filtered(documentShelf) : []
             let nextIndex = articles.firstIndex { $0.id == latest.id }.map { $0 + 1 }
             let mutation = Mutation(articleID: latest.id, action: action == .archive ? "archive" : "trash")
             guard store.change(mutation), let nextIndex else { return }

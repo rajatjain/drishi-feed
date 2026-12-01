@@ -31,6 +31,10 @@ struct Article: Codable, Identifiable {
     let body_html: String?
     let document_type: String?
     let pdf: PDFMetadata?
+    var document: PDFMetadata? = nil
+    var fileMetadata: PDFMetadata? { document ?? pdf }
+    var isDocument: Bool { isPDF || document_type == "epub" }
+    var typeLabel: String { isPDF ? "PDFs" : document_type == "epub" ? "EPUBs" : "Articles" }
     var reading_position: ReadingPosition?
 
     var date: Date { Date(timeIntervalSince1970: published_at ?? created_at) }
@@ -38,7 +42,7 @@ struct Article: Codable, Identifiable {
     var source: String { original?.host() ?? "" }
     var isStarred: Bool { starred == true }
     var isPDF: Bool { document_type == "pdf" }
-    var shouldTrashAfterReading: Bool { !isPDF && location == "inbox" && read && !isStarred }
+    var shouldTrashAfterReading: Bool { !isDocument && location == "inbox" && read && !isStarred }
 }
 
 struct PDFMetadata: Codable {
@@ -51,6 +55,7 @@ struct PDFMetadata: Codable {
 }
 
 struct ReadingPosition: Codable, Equatable {
+    var cfi: String? = nil
     let page: Int
     let offset: Double
     let document_revision: String?
@@ -71,6 +76,7 @@ struct Highlight: Codable, Identifiable {
         }
 
         let kind: String
+        var cfi: String? = nil
         var quads: [Quad]? = nil
         var document_revision: String? = nil
         var prefix: String? = nil
@@ -87,7 +93,7 @@ struct Highlight: Codable, Identifiable {
 }
 
 struct LinkPreview: Decodable {
-    enum Kind: String, Decodable { case feed, article, pdf, unsupported }
+    enum Kind: String, Decodable { case feed, article, pdf, epub, unsupported }
     let kind: Kind
     let url: String
     let title: String?
@@ -299,12 +305,12 @@ struct API {
         return try checked(data, response)
     }
 
-    func importPDF(_ file: URL, id: UUID, tags: [String]) async throws -> Article {
-        let path = Self.endpoint("/api/v1/pdfs/import", [
+    func importDocument(_ file: URL, id: UUID, tags: [String]) async throws -> Article {
+        let path = Self.endpoint("/api/v1/documents/import", [
             URLQueryItem(name: "import_id", value: id.uuidString), URLQueryItem(name: "filename", value: file.lastPathComponent),
         ] + tags.map { URLQueryItem(name: "tags", value: $0) })
         var request = makeRequest(path, method: "POST", timeout: 300)
-        request.setValue("application/pdf", forHTTPHeaderField: "Content-Type")
+        request.setValue(file.pathExtension.lowercased() == "epub" ? "application/epub+zip" : "application/pdf", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await Self.session.upload(for: request, fromFile: file)
         return try JSONDecoder().decode(Article.self, from: checked(data, response))
     }

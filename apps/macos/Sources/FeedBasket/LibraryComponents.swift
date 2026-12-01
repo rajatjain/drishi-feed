@@ -63,7 +63,7 @@ struct ArticleBatchBar: View {
 
     private func actions<Style: LabelStyle>(_ labelStyle: Style) -> some View {
         HStack(spacing: 5) {
-            ForEach(ArticleBatchAction.allCases, id: \.self) { action in
+            ForEach(ArticleBatchAction.visible(for: articles), id: \.self) { action in
                 Button(role: action == .trash ? .destructive : nil) {
                     perform(action)
                 } label: {
@@ -90,7 +90,7 @@ struct ArticleRow: View {
     private let actionSpacing: CGFloat = 1
 
     private var readingTime: Text? {
-        guard !article.isPDF, let words = article.word_count, words > 0 else { return nil }
+        guard !article.isDocument, let words = article.word_count, words > 0 else { return nil }
         let wordsPerMinute = 150.0
         guard Double(words) >= wordsPerMinute else { return Text("<1 min read") }
         let minutes = Int((Double(words) / wordsPerMinute).rounded())
@@ -98,16 +98,20 @@ struct ArticleRow: View {
     }
 
     var body: some View {
+        let actions = ArticleRowAction.visible(for: article)
         HStack(alignment: .top, spacing: BasketTokens.spacing) {
-            Circle().fill(article.read ? .clear : style.accent).frame(width: 6, height: 6).padding(.top, 6)
+            if !article.isDocument {
+                Circle().fill(article.read ? .clear : style.accent).frame(width: 6, height: 6).padding(.top, 6)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(article.title)
-                    .font(.system(size: 14, weight: article.read ? .medium : .semibold))
+                    .font(.system(size: 14, weight: !article.isDocument && article.read ? .medium : .semibold))
                     .lineLimit(3)
-                    .padding(.trailing, CGFloat(ArticleRowAction.allCases.count) * (actionSize + actionSpacing) + 4)
+                    .padding(.trailing, CGFloat(actions.count) * (actionSize + actionSpacing) + 4)
                 HStack(spacing: 5) {
-                    if article.isPDF {
-                        Label(article.pdf?.source == "upload" ? "Uploaded PDF" : "PDF link", systemImage: "doc.richtext")
+                    if article.isDocument {
+                        Label(article.document_type == "epub" && !article.author.isEmpty ? "EPUB · \(article.author)" :
+                              (article.document_type ?? "").uppercased() + (article.fileMetadata?.source == "upload" ? " · Uploaded" : " link"), systemImage: "doc.richtext")
                             .lineLimit(1)
                     } else {
                         Text(article.source).lineLimit(1).truncationMode(.middle)
@@ -123,16 +127,16 @@ struct ArticleRow: View {
                         Image(systemName: "star.fill").foregroundStyle(style.accent).accessibilityLabel("Starred")
                     }
                 }.font(.system(size: 11)).foregroundStyle(style.color(BasketTokens.muted))
-                if article.isPDF {
-                    if article.pdf?.deletion_pending == true {
+                if article.isDocument {
+                    if article.fileMetadata?.deletion_pending == true {
                         Text("Deleting…").font(.caption).foregroundStyle(.secondary)
                     } else if let position = article.reading_position {
-                        let total = article.pdf?.page_count.map { " of \($0)" } ?? ""
-                        Text("Page \(position.page)\(total)").font(.caption).foregroundStyle(.secondary)
+                        let total = article.fileMetadata?.page_count.map { " of \($0)" } ?? ""
+                        Text(article.isPDF ? "Page \(position.page)\(total)" : "\(Int(position.offset * 100))%").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if archive {
-                    let sources = [article.feed_ids.isEmpty ? nil : "Subscriptions", article.saved_at == nil ? nil : "Read Later"]
+                    let sources = [article.feed_ids.isEmpty ? nil : "Subscriptions", article.saved_at == nil ? nil : (article.isDocument ? "Documents" : "Read Later")]
                     Text(sources.compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: BasketTokens.labelSize)).foregroundStyle(style.accent)
                 }
@@ -141,7 +145,7 @@ struct ArticleRow: View {
         }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: actionSpacing) {
-                ForEach(ArticleRowAction.allCases, id: \.self) { action in
+                ForEach(actions, id: \.self) { action in
                     Button { perform(action) } label: {
                         Label(action.title(for: article), systemImage: action.icon(for: article))
                             .labelStyle(.iconOnly)

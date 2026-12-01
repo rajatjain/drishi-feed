@@ -13,6 +13,10 @@ struct LibraryFilter: View {
     let groups: [Group]
 
     var body: some View {
+        if !groups.isEmpty { filterMenu }
+    }
+
+    private var filterMenu: some View {
         Menu {
             menuItems
         } label: {

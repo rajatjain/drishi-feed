@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from . import highlights, publisher
 from .db import Article, Feed, FeedEntry, Job, PurgedFeedEntry, Setting, changed, enqueue, get_setting, now, set_setting, write
-from .extraction import FetchError, PublisherHTTPError, clean_text, fetch, normalize_url, parse_html, pdf_url, safe_html, usable
-from .library import locate, mark_pdf_link, store_body
+from .extraction import FetchError, PublisherHTTPError, clean_text, fetch, normalize_url, parse_html, document_format, safe_html, usable
+from .library import locate, mark_document_link, store_body
 
 FEED_TYPES = {"application/rss+xml": "RSS", "application/atom+xml": "Atom", "application/rdf+xml": "RSS"}
 log = logging.getLogger(__name__)
@@ -259,15 +259,15 @@ def import_entry(db, feed, entry):
     if db.get(FeedEntry, key) or db.get(PurgedFeedEntry, key):
         return False
     article = locate(db, feed.account_id, entry.url, entry.title, entry.published)
-    if pdf_url(entry.url) and article.document_type != "pdf":
-        article = mark_pdf_link(db, article, entry.url)
+    if (kind := document_format(entry.url)) and article.document_type == "article":
+        article = mark_document_link(db, article, entry.url, kind)
     db.add(FeedEntry(feed_id=feed.id, key=entry.key, article_id=article.id))
     article.published_at = article.published_at or entry.published
     article.excerpt = article.excerpt or entry.excerpt
     article.author = article.author or entry.author
     if article.title == article.url:
         article.title = entry.title
-    if article.document_type != "pdf" and article.location != "trash" and article.content_status != "cleared":
+    if article.document_type == "article" and article.location != "trash" and article.content_status != "cleared":
         if entry.body and (not article.body or article.extractor != "rss"):
             store_body(db, article, entry.body, "rss")
             # Resolve aliases even when a feed supplies the reader body.

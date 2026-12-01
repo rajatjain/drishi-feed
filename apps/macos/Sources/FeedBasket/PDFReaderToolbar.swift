@@ -87,6 +87,7 @@ struct PDFToolbarPanel: ViewModifier {
 
 struct PDFFindPanel: View {
     @Environment(\.basketStyle) private var style
+    var placeholder = "Find in PDF"
     @Binding var query: String
     let focusRequest: Int
     let status: String
@@ -101,7 +102,7 @@ struct PDFFindPanel: View {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").accessibilityHidden(true)
                     .foregroundStyle(style.color(BasketTokens.muted))
-                TextField("Find in PDF", text: $query)
+                TextField(placeholder, text: $query)
                     .textFieldStyle(.plain)
                     .focused($focused)
                     .onSubmit(submit)

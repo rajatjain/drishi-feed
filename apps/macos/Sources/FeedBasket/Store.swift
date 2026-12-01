@@ -30,6 +30,7 @@ final class BasketStore {
 
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var needsSignIn = false
+    @ObservationIgnored private(set) var epubFileCache: EPUBFileCache?
     @ObservationIgnored private var disk: Disk?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var needsSync = false
@@ -88,6 +89,10 @@ final class BasketStore {
         blockedCopies = Set(UserDefaults.standard.stringArray(forKey: blockKey) ?? [])
         storage = nil
         disk = profile.map { Disk(origin: origin.absoluteString, account: $0.id) }
+        epubFileCache = disk.map {
+            EPUBFileCache(directory: URL.cachesDirectory.appending(path: "FeedBasket/EPUB")
+                .appending(path: $0.directory.lastPathComponent, directoryHint: .isDirectory))
+        }
         do { if let disk { library = try disk.load() } }
         catch { report(error) }
         updateUsage()
@@ -233,7 +238,7 @@ final class BasketStore {
             var applied = try await downloadChanges()
             if !library.pending.isEmpty || library.pendingPositions?.isEmpty == false {
                 try await sendMutations()
-                try await sendPDFPositions()
+                try await sendPositions()
                 applied += try await downloadChanges()
             }
             syncIssue = nil
@@ -509,6 +514,7 @@ final class BasketStore {
                 next.cursor = 0
                 next.libraryID = page.library_id
                 try disk?.clearCopies()
+                if let cache = epubFileCache { Task { await cache.clear() } }
                 readerBodies = [:]
                 updateUsage()
                 try persist(next)
@@ -530,6 +536,9 @@ final class BasketStore {
                         }
                         next.articles[article.id] = article
                     } else {
+                        if next.articles[item.id]?.document_type == "epub", let cache = epubFileCache {
+                            Task { await cache.remove(id: item.id) }
+                        }
                         next.articles[item.id] = nil
                         try disk?.remove(item.id)
                         readerBodies[item.id] = nil
@@ -648,7 +657,7 @@ final class BasketStore {
 
     private func warmOffline() async {
         guard let disk else { return }
-        let inbox = library.articles.values.filter { $0.location == "inbox" && !$0.isPDF }
+        let inbox = library.articles.values.filter { $0.location == "inbox" && !$0.isDocument }
         var wanted = Set(inbox.filter { $0.saved_at != nil }.map(\.id))
         var byFeed: [String: [Article]] = [:]
         for article in inbox {
@@ -711,10 +720,10 @@ final class BasketStore {
         try await api.call(API.endpoint("/api/v1/links/preview", [URLQueryItem(name: "url", value: url.absoluteString)]), timeout: 30)
     }
 
-    func saveLink(_ url: String, title: String, tags: [String], pdf: Bool, feed: String?, categoryID: String? = nil) async throws -> SavedLink {
+    func saveLink(_ url: String, title: String, tags: [String], format: String, feed: String?, categoryID: String? = nil) async throws -> SavedLink {
         let scope = updateScope
         var body: [String: Any] = ["url": url, "title": String(title.prefix(500)), "tags": tags,
-                                   "document_type": pdf ? "pdf" : "article"]
+                                   "document_type": format]
         body["subscribe_url"] = feed
         body["subscribe_category_id"] = feed == nil ? nil : categoryID
         let result: SavedLink = try await api.call("/api/v1/articles", method: "POST", body: body, timeout: 30)
@@ -722,9 +731,13 @@ final class BasketStore {
         return result
     }
 
-    func importPDF(_ file: URL, id: UUID, tags: [String]) async throws -> Article {
+    func importDocument(_ file: URL, id: UUID, tags: [String]) async throws -> Article {
         let scope = updateScope
-        let result = try await api.importPDF(file, id: id, tags: tags)
+        let result = try await api.importDocument(file, id: id, tags: tags)
+        guard scope == updateScope else { throw CancellationError() }
+        if result.document_type == "epub", let revision = result.fileMetadata?.document_revision {
+            await epubFileCache?.seed(from: file, id: result.id, revision: revision)
+        }
         try await acceptSavedDocument(result, scope: scope)
         await loadStorage()
         guard scope == updateScope else { throw CancellationError() }
@@ -746,10 +759,10 @@ final class BasketStore {
         await refresh(followUp: true)
     }
 
-    func pdfURL(for article: Article) async throws -> URL {
-        if article.pdf?.source == "link", let url = article.original { return url }
+    func documentURL(for article: Article) async throws -> URL {
+        if article.fileMetadata?.source == "link", let url = article.original { return url }
         struct Download: Decodable { let url: URL }
-        let download: Download = try await api.call("/api/v1/pdfs/\(article.id)/download")
+        let download: Download = try await api.call("/api/v1/documents/\(article.id)/download")
         return download.url
     }
 
@@ -760,10 +773,11 @@ final class BasketStore {
         return saved
     }
 
-    func rememberPDFPosition(_ position: ReadingPosition, articleID: String, scope: UUID) {
-        guard scope == updateScope, let article = library.articles[articleID], article.pdf?.deletion_pending != true else { return }
+    func rememberPosition(_ position: ReadingPosition, articleID: String, scope: UUID) {
+        guard scope == updateScope, let article = library.articles[articleID], article.fileMetadata?.deletion_pending != true else { return }
         if let previous = readingPosition(for: article) {
             guard position.updated_at > previous.updated_at,
+                  previous.document_revision != position.document_revision || previous.cfi != position.cfi ||
                   previous.page != position.page || abs(previous.offset - position.offset) >= 0.01 else { return }
         }
         do {
@@ -776,17 +790,17 @@ final class BasketStore {
         } catch { report(error) }
     }
 
-    private func sendPDFPositions() async throws {
+    private func sendPositions() async throws {
         for (id, position) in library.pendingPositions ?? [:] {
             try Task.checkCancellation()
             var saved: ReadingPosition?
             do {
-                saved = try await api.call("/api/v1/pdfs/\(id)/position", method: "PUT", body: [
-                    "page": position.page, "offset": position.offset, "updated_at": position.updated_at,
+                saved = try await api.call("/api/v1/documents/\(id)/position", method: "PUT", body: [
+                    "cfi": position.cfi as Any? ?? NSNull(), "page": position.page, "offset": position.offset, "updated_at": position.updated_at,
                     "document_revision": position.document_revision as Any? ?? NSNull(),
                 ])
             } catch let error as APIError where [404, 409, 422].contains(error.status) {
-                Diagnostics.write("PDF position rejected (status \(error.status))", level: "WARNING")
+                Diagnostics.write("Document position rejected (status \(error.status))", level: "WARNING")
             }
             try Task.checkCancellation()
             var next = library
@@ -824,13 +838,13 @@ final class BasketStore {
         } catch { if scope == updateScope { report(error) } }
     }
 
-    func permanentlyDeletePDF(_ article: Article) async {
+    func permanentlyDeleteDocument(_ article: Article) async {
         let scope = updateScope
         do {
-            let response = try await api.send("/api/v1/pdfs/\(article.id)/permanent", method: "DELETE")
+            let response = try await api.send("/api/v1/documents/\(article.id)/permanent", method: "DELETE")
             await syncAfterDocumentChange(scope)
             guard scope == updateScope else { return }
-            notify(response.isEmpty ? "PDF deleted." : "PDF deletion queued.", at: .articleList)
+            notify(response.isEmpty ? "Document deleted." : "Document deletion queued.", at: .articleList)
             await loadStorage()
         } catch { if scope == updateScope { report(error, at: .articleList) } }
     }
@@ -964,7 +978,7 @@ final class BasketStore {
             let result: Storage = try await api.call(path, method: "PATCH", body: ["quota_bytes": bytes])
             guard scope == updateScope else { return }
             storage = result
-            notify(pdf ? "PDF storage limit saved." : "Article storage limit saved.", at: .settings)
+            notify(pdf ? "Document storage limit saved." : "Article storage limit saved.", at: .settings)
         } catch { if scope == updateScope { report(error, at: .settings) } }
     }
 

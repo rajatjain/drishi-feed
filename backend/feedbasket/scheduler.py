@@ -6,7 +6,7 @@ from time import monotonic
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from . import backups, extraction, feeds, library, pdfs, publisher
+from . import backups, extraction, feeds, library, documents, publisher
 from .db import Article, Feed, Job, LoginAttempt, LoginSession, changed, enqueue, get_setting, now, set_setting, write
 from .logs import publisher_url
 
@@ -30,17 +30,17 @@ def process_article(engine, article_id, *, fetch_document=None, job_id=None, ref
             final_url, canonical, title, body, extractor = extraction.load_article(
                 url, rss_body, fetch_document=fetch_document,
             )
-    except extraction.PDFUnsupported:
+    except extraction.DocumentResponse as error:
         if refresh:
-            raise extraction.FetchError("The publisher now serves a PDF instead of an article") from None
+            raise extraction.FetchError("The publisher now serves a document instead of an article") from None
         saved_account = None
         with write(engine) as db:
             article = db.get(Article, article_id)
             if article and article.document_type == "article" and article.content_status != "cleared":
-                article = library.promote_saved_pdf(db, article)
+                article = library.promote_saved_document(db, article, error.kind)
                 changed(db, article.account_id, "article", article.id)
                 saved_account = article.account_id if article.saved_at is not None else None
-        log.info("Reader extraction job_id=%s article_id=%s url=%r outcome=pdf_link elapsed_ms=%d",
+        log.info("Reader extraction job_id=%s article_id=%s url=%r outcome=document_link elapsed_ms=%d",
                  job_id, article_id, publisher_url(url), (monotonic() - started) * 1000)
         return saved_account
     except extraction.FetchError:
@@ -115,7 +115,7 @@ def tick(engine, config, *, fetch_document=None, publish_saved=None):
         elif kind == "backup":
             backups.run_backup(engine, config, job_id=job_id)
         elif kind in {"pdf_delete", "pdf_cleanup"}:
-            saved_account = pdfs.delete_object(engine, config, target, cleanup=kind == "pdf_cleanup")
+            saved_account = documents.delete_object(engine, config, target, cleanup=kind == "pdf_cleanup")
         else:
             raise ValueError("Unknown job kind")
     except Exception as error:
@@ -124,7 +124,7 @@ def tick(engine, config, *, fetch_document=None, publish_saved=None):
         access_refused = (kind == "extract" and isinstance(error, extraction.PublisherHTTPError)
                           and error.status in {401, 403})
         if kind in {"pdf_delete", "pdf_cleanup"}:
-            retry_in = error.delay if isinstance(error, pdfs.CleanupDeferred) else min(60 * attempt, 3600)
+            retry_in = error.delay if isinstance(error, documents.CleanupDeferred) else min(60 * attempt, 3600)
         else:
             retry_in = 60 * attempt if attempt < 3 and not access_refused and kind != "reader_refresh" else 0
         url = None

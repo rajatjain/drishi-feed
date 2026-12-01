@@ -1,4 +1,4 @@
-import { apiOrigin, APIError, defaultSettings, isPDFURL, request, webURL } from "./api.js";
+import { apiOrigin, APIError, defaultSettings, documentFormat, request, webURL } from "./api.js";
 import type { DeliveryUpdate, ExtensionState, FeedCategory, Profile, QueueAction, QueuedAction, Save, Session, Settings, Subscription } from "./api.js";
 import { paletteID } from "./palettes.js";
 
@@ -126,14 +126,14 @@ async function handle(message: Message) {
     case "save": {
       if (!current.session) throw new Error("Connect an account before saving.");
       const url = webURL(message.article.url);
-      const pdf = message.article.document_type === "pdf" || isPDFURL(url);
+      const format = documentFormat(url) ?? message.article.document_type ?? "article";
       if (message.article.tags.length > 30 || message.article.tags.some(tag => Array.from(tag).length > 80))
         throw new Error("Use up to 30 tags of at most 80 characters.");
       if (message.article.subscribe_url) {
-        if (pdf) throw new Error("Save the PDF link, then subscribe separately to the feed.");
+        if (format !== "article") throw new Error("Save the document link, then subscribe separately to the feed.");
         webURL(message.article.subscribe_url);
       }
-      return enqueue({ article: { ...message.article, document_type: pdf ? "pdf" : "article" } }, current.session, current.recentTags);
+      return enqueue({ article: { ...message.article, document_type: format } }, current.session, current.recentTags);
     }
     case "subscribe": {
       if (!current.session) throw new Error("Connect an account before subscribing.");

@@ -1,5 +1,4 @@
 import AppKit
-import CryptoKit
 import PDFKit
 import SwiftUI
 
@@ -184,39 +183,7 @@ struct PDFReader: View {
                     .keyboardShortcut("f")
                 Divider().frame(height: 15).padding(.horizontal, 2)
             }
-            if article.location != "trash", article.pdf?.deletion_pending != true {
-                PDFToolbarButton(title: "Edit tags", icon: "tag") {
-                    editingTags = true
-                }
-                Menu {
-                    Button(article.read ? "Mark as unread" : "Mark as read") {
-                        store.change(Mutation(articleID: article.id, read: !article.read))
-                    }
-                    Button(ArticleAction.star.title(for: article)) { perform(.star) }
-                    if ArticleAction.archive.allows(article) {
-                        Button("Archive") { perform(.archive) }
-                    } else {
-                        Button("Restore to Read Later") { store.change(Mutation(articleID: article.id, action: "restore")) }
-                    }
-                    Button("Move to Trash", role: .destructive) { perform(.trash) }
-                    if article.pdf?.source == "link", let url = article.original {
-                        Button("Open original") { NSWorkspace.shared.open(url) }
-                    }
-                } label: {
-                    Label("PDF actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
-                        .font(.system(size: 15, weight: .medium))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 30, height: 28)
-                .help("PDF actions")
-            }
-            if article.location == "trash" && article.pdf?.deletion_pending != true {
-                Button("Restore") { store.change(Mutation(articleID: article.id, action: "restore")) }
-                    .buttonStyle(BasketButton())
-                Button("Delete Permanently…", role: .destructive, action: delete)
-                    .buttonStyle(BasketButton()).disabled(!store.canUseAPI)
-            }
+            DocumentMenu(article: article, editTags: { editingTags = true }, perform: perform, delete: delete)
             PDFToolbarButton(title: isFocused ? "Exit Focus Mode" : "Enter Focus Mode",
                              icon: isFocused ? "arrow.down.right.and.arrow.up.left" : "viewfinder",
                              active: isFocused, action: changeFocus)
@@ -356,26 +323,10 @@ struct PDFReader: View {
         error = nil
         let scope = store.updateScope
         do {
-            let url = try await store.pdfURL(for: article)
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
-            request.setValue("application/pdf", forHTTPHeaderField: "Accept")
-            let (location, response) = try await URLSession.shared.download(for: request)
-            defer { try? FileManager.default.removeItem(at: location) }
-            try Task.checkCancellation()
-            guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true else {
-                throw APIError(status: 0, detail: "The PDF could not be downloaded.")
-            }
-            let data = try Data(contentsOf: location, options: .mappedIfSafe)
+            let (data, revision) = try await store.downloadDocument(article)
+            guard scope == store.updateScope else { return }
             guard let document = PDFDocument(data: data), document.isLocked || document.pageCount > 0 else {
                 throw APIError(status: 0, detail: "The file isn’t a readable PDF.")
-            }
-            let revision = await Task.detached(priority: .utility) {
-                SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            }.value
-            try Task.checkCancellation()
-            guard scope == store.updateScope else { return }
-            if let expected = article.pdf?.document_revision, expected != revision {
-                throw APIError(status: 0, detail: "The downloaded PDF doesn’t match the saved file.")
             }
             if document.isLocked { lockedPDF = LockedPDF(document: document, revision: revision) }
             else { open(document, revision: revision) }
@@ -403,7 +354,7 @@ struct PDFReader: View {
         if resume != nil { restartReader.pending = nil }
         reader.open(document, revision: revision, position: store.readingPosition(for: article),
                     highlight: highlight, marks: marks, resume: resume) { position in
-            store.rememberPDFPosition(position, articleID: article.id, scope: scope)
+            store.rememberPosition(position, articleID: article.id, scope: scope)
         }
     }
 

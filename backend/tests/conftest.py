@@ -129,7 +129,7 @@ def s3_endpoint(tmp_path):
             else:
                 data = self.rfile.read(int(self.headers["Content-Length"]))
                 result = b""
-                if self.headers.get("Content-Type") == "application/pdf":
+                if self.headers.get("Content-Type") in {"application/pdf", "application/epub+zip"}:
                     self.server.upload_started.set()
                     if self.server.block_upload and not self.server.release_upload.wait(timeout=10):
                         self.reply(500)
@@ -161,7 +161,9 @@ def s3_endpoint(tmp_path):
             assert query["X-Amz-Expires"] == ["300"]
             assert query["X-Amz-Credential"][0].startswith("fixture-access/")
             assert len(query["X-Amz-Signature"][0]) == 64
-            self.reply(200, self.object_path(self.path).read_bytes(), Content_Type="application/pdf")
+            path = self.object_path(self.path)
+            media_type = "application/epub+zip" if path.suffix == ".epub" else "application/pdf"
+            self.reply(200, path.read_bytes(), Content_Type=media_type)
 
         def do_DELETE(self):
             assert self.headers["Authorization"].startswith("AWS4-HMAC-SHA256 Credential=fixture-access/")

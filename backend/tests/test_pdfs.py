@@ -365,3 +365,47 @@ def test_r2_permanent_delete_recovers_after_restart(upload_backend, pdf_bytes, s
         assert {(change["kind"], change["operation"], change["id"]) for change in changes} == {
             ("article", "delete", item["id"]), ("highlight", "delete", mark["id"]),
         }
+
+
+def test_epub_document_lifecycle(upload_backend, start_backend, account_headers):
+    config, _, files = upload_backend
+    content = (Path(__file__).with_name("data") / "river-guide.epub").read_bytes()
+    path = "/api/v1/documents/import"
+    params = {"filename": "river-guide.epub", "import_id": str(uuid4()), "tags": ["ecology"]}
+    revision = sha256(content).hexdigest()
+    with start_backend(config) as (app, client):
+        owner, other = account_headers(app, "book-owner", "other-reader")
+        client.headers.update(owner)
+        assert client.post(path, params=params, content=b"not an epub").status_code == 415
+        response = client.post(path, params=params, content=content)
+        assert response.status_code == 201, response.text
+        item = response.json()
+        assert (item["document_type"], item["title"], item["author"]) == ("epub", "A Field Guide to Rivers", "Lena Hart")
+        assert item["document"]["document_revision"] == revision
+        assert client.post(path, params=params, content=content).json()["id"] == item["id"]
+        doc = "/api/v1/documents/" + item["id"]
+        article = "/api/v1/articles/" + item["id"]
+        assert httpx.get(client.get(doc + "/download").json()["url"]).content == content
+        assert client.get(doc + "/download", headers=other).status_code == 404
+        link = "https://publisher.example/download.epub?edition=2"
+        linked = client.post("/api/v1/articles", json={"url": link}).json()["article"]
+        assert linked["document"]["source"] == "link" and linked["url"] == link
+        assert client.get("/api/v1/storage").json()["pdf_used_bytes"] == len(content)
+        cfi = "epubcfi(/6/4[second]!/4/2/1:0)"
+        position = {"page": 2, "offset": 0.6, "document_revision": revision, "cfi": cfi, "updated_at": 1000}
+        assert client.put(doc + "/position", json=position).json() == position
+        assert client.put(doc + "/position", json=position | {"cfi": None}).status_code == 422
+        for style in ["highlight", "underline"]:
+            body = {"id": str(uuid4()), "style": style, "quote": "Gravel", "anchor": {
+                "kind": "epub", "cfi": "epubcfi(/6/4[second]!/4/4,/1:0,/1:6)", "document_revision": revision}}
+            assert client.post(article + "/highlights", json=body).status_code == 201
+    with start_backend(config, headers=owner) as (app, client):
+        assert client.get(article).json()["reading_position"] == position
+        marks = client.get("/api/v1/highlights?document_type=epub&tag=ecology").json()["items"]
+        assert {m["style"] for m in marks} == {"highlight", "underline"}
+        assert client.get("/api/v1/highlights", headers=other).json()["items"] == []
+        assert client.delete(article).is_success
+        assert client.delete(doc + "/permanent").status_code == 202
+        assert scheduler.tick(app.state.engine, config)
+        assert client.get("/api/v1/storage").json()["pdf_used_bytes"] == 0
+        assert not list(files.rglob("*.epub"))

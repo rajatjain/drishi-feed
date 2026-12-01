@@ -15,10 +15,10 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
-from . import feed_categories, feeds, highlights, library, pdfs, publisher, r2
+from . import feed_categories, feeds, highlights, library, documents, publisher, r2
 from .auth import current_account, profile, revoke
 from .db import Account, Article, ArticleTag, Change, Feed, Job, changed, enqueue, get_setting, now, write
-from .extraction import FetchError, PDFUnsupported, normalize_url, pdf_url
+from .extraction import FetchError, DocumentResponse, normalize_url, document_format
 from .logs import publisher_url
 
 router = APIRouter(prefix="/api/v1")
@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 CurrentAccount = Annotated[Account, Depends(current_account)]
 Source = Literal["all", "rss", "saved"]
 Location = Literal["inbox", "archive", "trash", "starred"]
-DocumentType = Literal["article", "pdf"]
+DocumentType = Literal["article", "pdf", "epub"]
 
 
 class SaveRequest(BaseModel):
@@ -81,7 +81,11 @@ class RemoveContentRequest(BaseModel):
     before: int | None = Field(default=None, ge=0, le=253402300799)
 
 
+CFI = Annotated[str, StringConstraints(pattern=r"^epubcfi\(.+\)$", max_length=4096)]
+
+
 class ReadingPosition(BaseModel):
+    cfi: CFI | None = None
     page: int = Field(ge=1, le=10**7)
     offset: float = Field(ge=0, le=1)
     document_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
@@ -100,6 +104,12 @@ class PDFAnchor(BaseModel):
     document_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
+class EPUBAnchor(BaseModel):
+    kind: Literal["epub"]
+    cfi: CFI
+    document_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class ArticleAnchor(BaseModel):
     kind: Literal["article"]
     prefix: str = Field(default="", max_length=250)
@@ -111,12 +121,12 @@ class HighlightRequest(BaseModel):
     style: Literal["highlight", "underline"] = "highlight"
     quote: str = Field(min_length=1, max_length=8000)
     color: str = Field(default="#ffe873", pattern=r"^#[a-fA-F0-9]{6}$")
-    anchor: Annotated[PDFAnchor | ArticleAnchor, Field(discriminator="kind")]
+    anchor: Annotated[PDFAnchor | EPUBAnchor | ArticleAnchor, Field(discriminator="kind")]
 
     @model_validator(mode="after")
     def validate_style(self):
         if self.anchor.kind == "article" and self.style == "underline":
-            raise ValueError("Underlines are available in PDFs")
+            raise ValueError("Underlines are available in documents")
         if not self.quote.strip():
             raise ValueError("Select text to highlight")
         return self
@@ -127,8 +137,8 @@ def checked_url(value, *, allow_pdf=False, keep_query=False):
         url = normalize_url(value, keep_query=keep_query)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
-    if not allow_pdf and pdf_url(url):
-        raise HTTPException(415, {"code": "pdf_not_feed", "message": "A PDF cannot be used as a feed."})
+    if not allow_pdf and (kind := document_format(url)):
+        raise HTTPException(415, {"code": f"{kind}_not_feed", "message": "A document cannot be used as a feed."})
     return url
 
 
@@ -148,7 +158,7 @@ def get_feed(db, account, feed_id):
 
 def storage_data(db, account):
     used = library.stored_bytes(db, account.id)
-    pdf_used = pdfs.used_bytes(db, account.id)
+    pdf_used = documents.used_bytes(db, account.id)
     return {"used_bytes": used, "quota_bytes": account.quota,
             "warning": used >= account.quota * 0.8,
             "at_limit": used >= account.quota,
@@ -232,7 +242,7 @@ def persist_article_update(request, article_id, account, **changes):
     with write(request.app.state.engine) as db:
         article = get_article(db, account, article_id)
         if article.content_status == "deleting":
-            raise HTTPException(409, "This PDF is being deleted.")
+            raise HTTPException(409, "This document is being deleted.")
         before = {"read": article.read, "starred": article.starred, "location": article.location}
         try:
             library.update_article(db, article, **changes)
@@ -265,8 +275,8 @@ def preview_link(request: Request, url: Annotated[str, Query(max_length=4000)], 
         document = publisher.Budget().preview(checked)
     except FetchError as error:
         raise HTTPException(422, {"code": "preview_unavailable", "message": str(error)}) from error
-    if document.media_type == "application/pdf":
-        return {"kind": "pdf", "url": url.strip(), "media_type": document.media_type,
+    if document.media_type in {"application/pdf", "application/epub+zip"}:
+        return {"kind": "pdf" if document.media_type == "application/pdf" else "epub", "url": url.strip(), "media_type": document.media_type,
                 "title": unquote(PurePosixPath(urlsplit(document.url).path).name)[:500] or urlsplit(document.url).hostname}
     parsed_feed = feeds.read_feed(document)
     try:
@@ -281,38 +291,40 @@ def preview_link(request: Request, url: Annotated[str, Query(max_length=4000)], 
                      "url": url.strip(), "media_type": document.media_type}
 
 
+@router.post("/documents/import", status_code=201)
 @router.post("/pdfs/import", status_code=201, openapi_extra={
     "requestBody": {"required": True, "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}},
 })
-async def import_pdf(request: Request, account: CurrentAccount,
+async def import_document(request: Request, account: CurrentAccount,
                      import_id: Annotated[UUID, Query()], filename: Annotated[str, Query(min_length=1, max_length=1024)],
                      tags: Annotated[list[str] | None, Query(max_length=30)] = None):
     config = request.app.state.config
     if not config.r2_configured:
-        raise HTTPException(503, "PDF uploads are unavailable. Configure R2 on the backend.")
+        raise HTTPException(503, "Document uploads are unavailable. Configure R2 on the backend.")
     length = request.headers.get("content-length")
-    if length and length.isdigit() and int(length) > pdfs.MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "PDF files can be up to 100 MiB.")
+    if length and length.isdigit() and int(length) > documents.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Documents can be up to 100 MiB.")
     with TemporaryFile() as file:
         size, digest = 0, sha256()
         try:
             async for chunk in request.stream():
                 size += len(chunk)
-                if size > pdfs.MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "PDF files can be up to 100 MiB.")
+                if size > documents.MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Documents can be up to 100 MiB.")
                 digest.update(chunk)
                 await run_in_threadpool(file.write, chunk)
         except ClientDisconnect as error:
-            raise HTTPException(400, "The PDF upload was interrupted.") from error
+            raise HTTPException(400, "The document upload was interrupted.") from error
         file.seek(0)
         try:
             article, updated = await run_in_threadpool(
-                pdfs.import_file, request.app.state.engine, config, account.id, str(import_id),
+                documents.import_file, request.app.state.engine, config, account.id, str(import_id),
                 file, filename, size, digest.hexdigest(), tags or [],
+                "epub" if request.url.path.endswith("/documents/import") and filename.lower().endswith(".epub") else "pdf",
             )
-        except pdfs.InvalidPDF as error:
+        except documents.InvalidDocument as error:
             raise HTTPException(415, str(error)) from error
-        except (pdfs.PDFConflict, pdfs.PDFQuotaExceeded) as error:
+        except (documents.DocumentConflict, documents.DocumentQuotaExceeded) as error:
             raise HTTPException(409, str(error)) from error
         except r2.StorageUnavailable as error:
             raise HTTPException(503, str(error)) from error
@@ -323,22 +335,23 @@ async def import_pdf(request: Request, account: CurrentAccount,
     return article
 
 
-def get_pdf(db, account, article_id):
-    return require_pdf(get_article(db, account, article_id))
+def get_document(db, account, article_id):
+    return require_document(get_article(db, account, article_id))
 
 
-def require_pdf(article):
-    if article.document_type != "pdf":
-        raise HTTPException(404, "PDF not found.")
+def require_document(article):
+    if article.document_type == "article":
+        raise HTTPException(404, "Document not found.")
     return article
 
 
+@router.get("/documents/{article_id}/download")
 @router.get("/pdfs/{article_id}/download")
-def open_pdf(request: Request, article_id: str, account: CurrentAccount):
+def open_document(request: Request, article_id: str, account: CurrentAccount):
     with Session(request.app.state.engine) as db:
-        article = get_pdf(db, account, article_id)
+        article = get_document(db, account, article_id)
         if article.content_status == "deleting":
-            raise HTTPException(409, "This PDF is being deleted.")
+            raise HTTPException(409, "This document is being deleted.")
         if not article.pdf_key:
             return {"url": article.url, "expires_in": None}
         try:
@@ -347,16 +360,17 @@ def open_pdf(request: Request, article_id: str, account: CurrentAccount):
             raise HTTPException(503, str(error)) from error
 
 
+@router.delete("/documents/{article_id}/permanent", status_code=202)
 @router.delete("/pdfs/{article_id}/permanent", status_code=202)
-def delete_pdf(request: Request, article_id: str, account: CurrentAccount):
+def delete_document(request: Request, article_id: str, account: CurrentAccount):
     with write(request.app.state.engine) as db:
         article = library.article_for_id(db, account.id, article_id)
         if article is None:
             return Response(status_code=204)
-        require_pdf(article)
+        require_document(article)
         try:
-            job_id, updated = pdfs.request_deletion(db, article)
-        except pdfs.PDFConflict as error:
+            job_id, updated = documents.request_deletion(db, article)
+        except documents.DocumentConflict as error:
             raise HTTPException(409, str(error)) from error
     if updated:
         request.app.state.saved_updates.publish(account.id)
@@ -365,15 +379,16 @@ def delete_pdf(request: Request, article_id: str, account: CurrentAccount):
     return {"job_id": job_id, "deletion_pending": True}
 
 
+@router.put("/documents/{article_id}/position")
 @router.put("/pdfs/{article_id}/position")
-def update_pdf_position(request: Request, article_id: str, body: ReadingPosition, account: CurrentAccount):
+def update_document_position(request: Request, article_id: str, body: ReadingPosition, account: CurrentAccount):
     with write(request.app.state.engine) as db:
-        article = get_pdf(db, account, article_id)
+        article = get_document(db, account, article_id)
         try:
-            result, updated = pdfs.save_position(db, article, **body.model_dump())
+            result, updated = documents.save_position(db, article, **body.model_dump())
         except highlights.InvalidAnchor as error:
             raise HTTPException(422, str(error)) from error
-        except (highlights.HighlightConflict, pdfs.PDFConflict) as error:
+        except (highlights.HighlightConflict, documents.DocumentConflict) as error:
             raise HTTPException(409, str(error)) from error
     if updated:
         request.app.state.saved_updates.publish(account.id)
@@ -440,8 +455,8 @@ def queue_reader_extraction(request, article_id, account, *, refresh=False):
         article = get_article(db, account, article_id)
         if article.location == "trash":
             raise HTTPException(409, "Restore the article before requesting its reader content")
-        if article.document_type == "pdf":
-            raise HTTPException(415, "PDFs open in the PDF reader.")
+        if article.document_type != "article":
+            raise HTTPException(415, "Open this document in its reader.")
         if article.extractor == "website":
             raise HTTPException(409, "Website snapshots cannot be re-extracted")
         if not article.body:
@@ -559,7 +574,7 @@ def discover_feed(request: Request, url: Annotated[str, Query(max_length=4000)],
                     len(result["feeds"]) == 1 and subscribed.get(url) == "feed"
                 )
         return result
-    except PDFUnsupported as error:
+    except DocumentResponse as error:
         raise HTTPException(415, str(error)) from error
     except FetchError as error:
         raise HTTPException(422, str(error)) from error

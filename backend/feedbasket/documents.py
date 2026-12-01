@@ -1,4 +1,4 @@
-"""PDF upload reservations and permanent deletion."""
+"""Document upload reservations and permanent deletion."""
 
 import re
 from threading import Lock
@@ -9,7 +9,7 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from sqlalchemy import delete, func, select
 
-from . import highlights, library, r2
+from . import epubs, highlights, library, r2
 from .db import Account, Article, Job, changed, enqueue, now, write
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
@@ -18,15 +18,15 @@ RESERVATION_SECONDS = 24 * 60 * 60
 OBJECT_LOCKS = tuple(Lock() for _ in range(64))
 
 
-class InvalidPDF(Exception):
+class InvalidDocument(Exception):
     pass
 
 
-class PDFConflict(Exception):
+class DocumentConflict(Exception):
     pass
 
 
-class PDFQuotaExceeded(Exception):
+class DocumentQuotaExceeded(Exception):
     pass
 
 
@@ -40,16 +40,16 @@ def describe_file(file, filename):
     filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
     filename = "".join(char for char in filename if char.isprintable()).strip()[:255] or "Document.pdf"
     if not re.match(rb"%PDF-[0-9]\.[0-9](?:\r|\n)", file.read(16)):
-        raise InvalidPDF("This file couldn’t be read as a PDF. Choose another file.")
+        raise InvalidDocument("This file couldn’t be read as a PDF. Choose another file.")
     try:
         file.seek(0)
         pdf = PdfReader(file)
         # Encrypted documents can still be opened by a PDF reader with the user's password.
         pages = None if pdf.is_encrypted else len(pdf.pages)
         if pages == 0:
-            raise InvalidPDF("This PDF has no pages.")
+            raise InvalidDocument("This PDF has no pages.")
     except (PdfReadError, ValueError, RecursionError) as error:
-        raise InvalidPDF("This file couldn’t be read as a PDF. Choose another file.") from error
+        raise InvalidDocument("This file couldn’t be read as a PDF. Choose another file.") from error
     finally:
         file.seek(0)
     return filename, pages
@@ -64,21 +64,21 @@ def used_bytes(db, account_id, *, include_reservations=False):
     return db.scalar(query)
 
 
-def reserve(db, config, account_id, import_id, filename, size, digest, pages, tags):
+def reserve(db, config, account_id, import_id, filename, size, digest, pages, tags, kind, title, author):
     existing = db.scalar(select(Article).where(Article.account_id == account_id, Article.pdf_import_id == import_id))
     if existing:
-        if existing.pdf_digest != digest or existing.content_status == "deleting":
-            raise PDFConflict("This upload ID already belongs to a different or deleted PDF.")
+        if existing.document_type != kind or existing.pdf_digest != digest or existing.content_status == "deleting":
+            raise DocumentConflict("This upload ID already belongs to a different or deleted document.")
         if existing.content_status == "uploading":
             existing.pdf_expires_at = now() + RESERVATION_SECONDS
         return existing
     if used_bytes(db, account_id, include_reservations=True) + size > db.get(Account, account_id).pdf_quota:
-        raise PDFQuotaExceeded("The PDF storage limit would be exceeded.")
+        raise DocumentQuotaExceeded("The document storage limit would be exceeded.")
     article_id = str(uuid4())
     expires_at = now() + RESERVATION_SECONDS
     article = Article(
-        id=article_id, account_id=account_id, url="", title=re.sub(r"\.pdf$", "", filename, flags=re.I) or filename,
-        document_type="pdf", pdf_key=f"{config.pdf_prefix}{account_id}/{article_id}.pdf",
+        id=article_id, account_id=account_id, url="", title=title or filename.rsplit(".", 1)[0] or filename, author=author,
+        document_type=kind, pdf_key=f"{config.pdf_prefix}{account_id}/{article_id}.{kind}",
         pdf_filename=filename, pdf_bytes=size, pdf_import_id=import_id, pdf_digest=digest, pdf_pages=pages,
         pdf_expires_at=expires_at, content_status="uploading",
     )
@@ -93,12 +93,20 @@ def object_lock(article_id):
     return OBJECT_LOCKS[hash(article_id) % len(OBJECT_LOCKS)]
 
 
-def import_file(engine, config, account_id, import_id, file, filename, size, digest, tags):
+def import_file(engine, config, account_id, import_id, file, filename, size, digest, tags, kind="pdf"):
     if not config.r2_configured:
         raise r2.StorageUnavailable()
-    filename, pages = describe_file(file, filename)
+    pages, title, author = None, "", ""
+    if kind == "epub":
+        filename = filename.replace("\\", "/").rsplit("/", 1)[-1][:255]
+        try:
+            title, author = epubs.metadata(file)
+        except ValueError as error:
+            raise InvalidDocument(str(error)) from error
+    else:
+        filename, pages = describe_file(file, filename)
     with write(engine) as db:
-        article = reserve(db, config, account_id, import_id, filename, size, digest, pages, tags)
+        article = reserve(db, config, account_id, import_id, filename, size, digest, pages, tags, kind, title, author)
         if article.content_status == "ready":
             return library.article_data(db, article), False
         article_id = article.id
@@ -107,7 +115,7 @@ def import_file(engine, config, account_id, import_id, file, filename, size, dig
         with write(engine) as db:
             article = db.get(Article, article_id)
             if not article or article.content_status == "deleting":
-                raise PDFConflict("This upload expired or was deleted. Add the file again.")
+                raise DocumentConflict("This upload expired or was deleted. Add the file again.")
             if article.content_status == "ready":
                 return library.article_data(db, article), False
             key = article.pdf_key
@@ -122,7 +130,7 @@ def import_file(engine, config, account_id, import_id, file, filename, size, dig
 
 def request_deletion(db, article):
     if article.location != "trash":
-        raise PDFConflict("Move the PDF to Trash before permanently deleting it.")
+        raise DocumentConflict("Move the document to Trash before permanently deleting it.")
     if not article.pdf_key:
         library.remove_entry(db, article)
         return None, True
@@ -135,9 +143,11 @@ def request_deletion(db, article):
     return job.id, updated
 
 
-def save_position(db, article, *, page, offset, document_revision, updated_at):
+def save_position(db, article, *, page, offset, document_revision, updated_at, cfi=None):
     if article.content_status == "deleting":
-        raise PDFConflict("This PDF is being deleted.")
+        raise DocumentConflict("This document is being deleted.")
+    if (article.document_type == "epub") != bool(cfi):
+        raise highlights.InvalidAnchor("The position must match the document format.")
     revision = highlights.pdf_revision(article, page, document_revision)
     moment = time_ns() // 1_000_000
     timestamp = updated_at or moment
@@ -147,7 +157,9 @@ def save_position(db, article, *, page, offset, document_revision, updated_at):
     if updated_at is not None and timestamp <= article.position_updated_at:
         return current, False
     position = {"page": page, "offset": offset, "document_revision": revision}
-    if current and all(current[key] == value for key, value in position.items()):
+    if cfi:
+        position["cfi"] = cfi
+    if current and all(current.get(key) == value for key, value in position.items()):
         # Accept a newer client clock without creating a redundant sync event.
         if updated_at is not None:
             article.position_updated_at = timestamp

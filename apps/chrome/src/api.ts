@@ -9,11 +9,11 @@ export const defaultSettings = {
 export type Settings = typeof defaultSettings;
 export type Profile = { username?: string; id: string; name: string; email: string; picture: string };
 export type Session = { origin: string; token: string; profile: Profile };
-export type Save = { url: string; title: string; tags: string[]; subscribe_url?: string; subscribe_category_id?: string; document_type?: "article" | "pdf" };
+export type Save = { url: string; title: string; tags: string[]; subscribe_url?: string; subscribe_category_id?: string; document_type?: "article" | "pdf" | "epub" };
 export type FeedCategory = { id: string; name: string };
 export type FeedChoice = { url: string; title: string };
 export type Subscription = FeedChoice & { category_id?: string };
-export type LinkPreview = { kind: "article" | "pdf" | "feed" | "unsupported"; title?: string; feeds?: FeedChoice[] };
+export type LinkPreview = { kind: "article" | "pdf" | "epub" | "feed" | "unsupported"; title?: string; feeds?: FeedChoice[] };
 export type QueueAction = { article: Save; feed?: never } | { feed: Subscription; article?: never };
 export type QueuedAction = QueueAction & { id: string; origin: string; account?: string; error?: string };
 export type DeliveryUpdate = { type: "delivery"; id: string; error?: string };
@@ -26,8 +26,10 @@ export function webURL(value: string): URL {
   return url;
 }
 
-export function isPDFURL(url: URL): boolean {
-  return url.pathname.toLowerCase().endsWith(".pdf");
+export function documentFormat(url: URL): "pdf" | "epub" | undefined {
+  const path = url.pathname.toLowerCase();
+  if (path.endsWith(".epub")) return "epub";
+  if (path.endsWith(".pdf")) return "pdf";
 }
 
 export function apiOrigin(input: string): string {

@@ -5,5 +5,5 @@ let package = Package(
     name: "FeedBasket",
     platforms: [.macOS(.v14)],
     products: [.executable(name: "FeedBasket", targets: ["FeedBasket"])],
-    targets: [.executableTarget(name: "FeedBasket")]
+    targets: [.executableTarget(name: "FeedBasket", resources: [.copy("EPUB")])]
 )

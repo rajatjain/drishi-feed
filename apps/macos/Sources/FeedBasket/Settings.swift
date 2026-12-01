@@ -108,12 +108,12 @@ struct BasketSettings: View {
                     }
                 }.disabled(!store.canUseAPI)
                 if let storage = store.storage, let used = storage.pdf_used_bytes, let limit = storage.pdf_quota_bytes {
-                    Section("PDF storage · Cloudflare R2") {
-                        LabeledContent("Uploaded PDFs", value: ByteCountFormatter.string(fromByteCount: Int64(used), countStyle: .file))
+                    Section("Document storage · Cloudflare R2") {
+                        LabeledContent("Uploaded documents", value: ByteCountFormatter.string(fromByteCount: Int64(used), countStyle: .file))
                         if limit > 0 { ProgressView(value: min(Double(used) / Double(limit), 1)) }
-                        Text("PDF links use no R2 storage.").foregroundStyle(.secondary)
-                        TextField("PDF limit (GB)", value: $pdfQuota, format: .number)
-                        Button("Save PDF limit") { saveLimit(pdfQuota, pdf: true) }.buttonStyle(BasketButton(primary: true))
+                        Text("Document links use no R2 storage.").foregroundStyle(.secondary)
+                        TextField("Document limit (GB)", value: $pdfQuota, format: .number)
+                        Button("Save document limit") { saveLimit(pdfQuota, pdf: true) }.buttonStyle(BasketButton(primary: true))
                     }.disabled(!store.canUseAPI)
                 }
             }.formStyle(.grouped)

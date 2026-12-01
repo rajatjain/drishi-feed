@@ -26,10 +26,10 @@ struct HighlightsShelf: View {
 
     var body: some View {
         let entries = entries
-        let mixed = Set(entries.map { $0.article.isPDF }).count > 1
+        let mixed = Set(entries.map { $0.article.typeLabel }).count > 1
         let tags = Set(entries.flatMap { $0.article.tags }).sorted()
         let filtered = entries.filter {
-            (!mixed || filters.documentType == "All" || $0.article.isPDF == (filters.documentType == "PDFs")) &&
+            (!mixed || filters.documentType == "All" || $0.article.typeLabel == filters.documentType) &&
             (!tags.contains(filters.tag) || $0.article.tags.contains(filters.tag)) &&
             (filters.search.isEmpty || $0.highlight.quote.localizedCaseInsensitiveContains(filters.search) ||
                 $0.article.title.localizedCaseInsensitiveContains(filters.search))
@@ -42,7 +42,7 @@ struct HighlightsShelf: View {
                     Spacer()
                     if mixed || !tags.isEmpty {
                         LibraryFilter(groups: (mixed ? [
-                            .init(title: "Type", options: ["All", "Articles", "PDFs"],
+                            .init(title: "Type", options: ["All"] + Set(entries.map { $0.article.typeLabel }).sorted(),
                                   selection: $filters.documentType, firstOptionLabel: "All types"),
                         ] : []) + (tags.isEmpty ? [] : [
                             .init(title: "Tag", options: ["All tags"] + tags, selection: $filters.tag),
@@ -93,7 +93,9 @@ struct HighlightsShelf: View {
         .onChange(of: filtered.map(\.id)) { _, ids in
             if let selection, !ids.contains(selection) { self.selection = nil }
         }
-        .onChange(of: mixed, initial: true) { if !mixed { filters.documentType = "All" } }
+        .onChange(of: Set(entries.map { $0.article.typeLabel }), initial: true) { _, types in
+            if !types.contains(filters.documentType) { filters.documentType = "All" }
+        }
         .onChange(of: tags, initial: true) { if !tags.contains(filters.tag) { filters.tag = "All tags" } }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(style.color(style.readingSurface))

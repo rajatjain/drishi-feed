@@ -44,8 +44,8 @@ class Budget:
         status, result = json.loads(header)
         if status == "http":
             raise extraction.PublisherHTTPError(result)
-        if status == "pdf":
-            raise extraction.PDFUnsupported()
+        if status == "document":
+            raise extraction.DocumentResponse(result)
         if status == "error":
             raise extraction.FetchError(result)
         if operation in {"fetch", "preview"}:
@@ -70,8 +70,8 @@ def work(operation, args):
         return ("ok", (document.url, document.media_type, document.link_header)), document.data
     except extraction.PublisherHTTPError as error:
         return ("http", error.status), b""
-    except extraction.PDFUnsupported:
-        return ("pdf", None), b""
+    except extraction.DocumentResponse as error:
+        return ("document", error.kind), b""
     except (extraction.FetchError, ValueError) as error:
         return ("error", str(error)), b""
 

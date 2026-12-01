@@ -8,3 +8,5 @@ Source: NASA, captured 13 November 2026.
 The suite creates and populates a fresh on-disk SQLite database from these sources for each workflow. It uses disposable account records and real FeedBasket sessions.
 
 The job workflow tests serve these samples from a temporary loopback HTTP server. They rewrite article links and add a next-page link to exercise redirects, canonical URLs, and pagination. The server also returns HTTP 503 to exercise retry and recovery.
+
+The original two-chapter fixture `river-guide.epub` exercises document imports, chapter navigation, text reflow, offscreen publisher headings, and passage restoration in the Mac reader.

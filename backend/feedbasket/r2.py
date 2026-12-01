@@ -13,7 +13,7 @@ DOWNLOAD_SECONDS = 300
 
 class StorageUnavailable(Exception):
     def __init__(self):
-        super().__init__("PDF storage is unavailable. Try again.")
+        super().__init__("Document storage is unavailable. Try again.")
 
 
 @lru_cache(maxsize=4)
@@ -42,7 +42,7 @@ def upload(config, key, file, size, digest):
     with operation(config) as s3:
         try:
             s3.put_object(Bucket=config.r2_bucket, Key=key, Body=file, ContentLength=size,
-                          ContentType="application/pdf", Metadata={"sha256": digest}, IfNoneMatch="*")
+                          ContentType="application/epub+zip" if key.endswith(".epub") else "application/pdf", Metadata={"sha256": digest}, IfNoneMatch="*")
         except ClientError as error:
             if error.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
                 raise

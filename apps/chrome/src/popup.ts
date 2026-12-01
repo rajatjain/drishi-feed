@@ -1,5 +1,5 @@
 import { palettes } from "./palettes.js";
-import { apiOrigin, defaultSettings, isPDFURL, request, webURL } from "./api.js";
+import { apiOrigin, defaultSettings, documentFormat, request, webURL } from "./api.js";
 import type { DeliveryUpdate, ExtensionState as State, FeedChoice, LinkPreview, QueuedAction, Settings } from "./api.js";
 import { tagPicker } from "./tags.js";
 
@@ -86,7 +86,10 @@ const categoryPicker = select("feed-category");
 const tags = tagPicker();
 let tagRequest = 0;
 
-function savingPDF() { return detected === "pdf" || input("save-as-pdf").checked; }
+function savingFormat() {
+  if (detected === "pdf" || detected === "epub") return detected;
+  return input("save-as-pdf").checked ? "pdf" : undefined;
+}
 
 function showActionFeedback(text: string, state: "queued" | "delivered" | "error") {
   window.clearTimeout(closeTimer);
@@ -118,14 +121,14 @@ function selectedFeed(): FeedChoice | undefined {
 function renderActions() {
   button("reload-extension").disabled = submitting;
   const feed = selectedFeed();
-  const pdf = savingPDF();
-  const feedOnly = !pdf && detected === "feed";
+  const format = savingFormat();
+  const feedOnly = !format && detected === "feed";
   const supported = valid && detected !== "unsupported";
-  const canSubscribe = supported && !pdf && Boolean(feed);
+  const canSubscribe = supported && !format && Boolean(feed);
   const disabled = submitting || !supported || !current.session;
-  button("save-button").disabled = disabled || (findingFeeds && !pdf);
+  button("save-button").disabled = disabled || (findingFeeds && !format);
   button("save-button").hidden = !supported || feedOnly;
-  button("save-button").textContent = pdf ? "Save PDF link" : "Save";
+  button("save-button").textContent = format ? "Save " + format.toUpperCase() + " link" : "Save";
   button("save-subscribe-button").hidden = feedOnly;
   button("subscribe-button").classList.toggle("primary", feedOnly);
   button("subscribe-button").disabled = disabled || !canSubscribe || findingFeeds;
@@ -138,7 +141,7 @@ function renderActions() {
   el("feed-picker-row").hidden = !canSubscribe || picker.options.length < 2;
   el("feed-category-row").hidden = !canSubscribe || !current.feedCategories.length;
   categoryPicker.disabled = disabled || findingFeeds;
-  el("checking-page").hidden = !findingFeeds || pdf;
+  el("checking-page").hidden = !findingFeeds || Boolean(format);
 }
 
 function loadTags() {
@@ -153,7 +156,7 @@ function loadTags() {
 }
 
 async function findFeeds() {
-  if (!valid || tab?.id === undefined || !tab.url || detected === "pdf" || findingFeeds || checkedOnline) return;
+  if (!valid || tab?.id === undefined || !tab.url || savingFormat() || findingFeeds || checkedOnline) return;
   const sequence = ++feedRequest;
   const { online, session } = current;
   findingFeeds = true;
@@ -168,18 +171,19 @@ async function findFeeds() {
     });
     if (sequence !== feedRequest) return;
     const page = result[0]?.result;
+    if (page?.type === "application/epub+zip") detected = "epub";
     if (page?.type === "application/pdf") detected = "pdf";
     feeds = page?.feeds ?? [];
   } catch { /* Chrome restricts injection on some tabs. */ }
   if (sequence !== feedRequest) return;
-  if (detected !== "pdf" && online && session) {
+  if (detected !== "epub" && detected !== "pdf" && online && session) {
     try {
       checkedOnline = true;
       const preview = await request<LinkPreview>(session.origin, "/api/v1/links/preview?url=" + encodeURIComponent(tab.url),
         session.token, undefined, 10000);
       if (sequence !== feedRequest) return;
       detected = preview.kind;
-      if (preview.kind === "unsupported") note("This tab doesn’t contain an article, feed or PDF.");
+      if (preview.kind === "unsupported") note("This tab doesn’t contain an article, feed, PDF or EPUB.");
       feeds = [...(preview.feeds ?? []), ...feeds];
       if (preview.kind === "feed" && !feeds.length) feeds = [{ url: tab.url, title: preview.title ?? "" }];
       if (preview.kind === "article" && !feeds.length) {
@@ -196,7 +200,7 @@ async function findFeeds() {
   for (const feed of feeds) {
     try {
       const url = webURL(feed.url);
-      if (isPDFURL(url) || seen.has(url.href)) continue;
+      if (documentFormat(url) || seen.has(url.href)) continue;
       seen.add(url.href);
       picker.add(new Option(feed.title || url.hostname, url.href));
     } catch { continue; }
@@ -214,7 +218,7 @@ function update(state: State) {
     ++feedRequest;
     findingFeeds = false;
     checkedOnline = false;
-    if (detected !== "pdf") detected = undefined;
+    if (detected !== "epub" && detected !== "pdf") detected = undefined;
     picker.replaceChildren();
     input("save-as-pdf").checked = false;
     tags.reset();
@@ -278,8 +282,8 @@ el<HTMLFormElement>("save").onsubmit = event => {
   const subscribeOnly = action === "subscribe";
   const both = action === "both";
   const feed = selectedFeed();
-  const pdf = savingPDF();
-  if ((pdf && (subscribeOnly || both)) || (detected === "feed" && !subscribeOnly) || (findingFeeds && !pdf)) return;
+  const format = savingFormat();
+  if ((format && (subscribeOnly || both)) || (detected === "feed" && !subscribeOnly) || (findingFeeds && !format)) return;
   if ((subscribeOnly || both) && !feed) return;
 
   let message: object;
@@ -290,7 +294,7 @@ el<HTMLFormElement>("save").onsubmit = event => {
     if (!selectedTags) return;
     message = { type: "save", article: {
       url: tab.url, title: (tab.title ?? "").slice(0, 500), tags: selectedTags,
-      document_type: pdf ? "pdf" : "article",
+      document_type: format ?? "article",
       subscribe_url: both ? feed?.url : undefined,
       subscribe_category_id: both ? categoryPicker.value || undefined : undefined,
     } };
@@ -301,7 +305,7 @@ el<HTMLFormElement>("save").onsubmit = event => {
   renderActions();
   void send<{ id: string }>(message).then(({ id }) => {
     confirmation = { id, deliveredText: subscribeOnly ? "Subscribed to feed."
-      : both ? "Saved to Read Later and subscribed to feed." : pdf ? "PDF link saved." : "Saved to Read Later." };
+      : both ? "Saved to Read Later and subscribed to feed." : format ? format.toUpperCase() + " link saved." : "Saved to Read Later." };
     const delivery = earlyDeliveries.get(id);
     earlyDeliveries.clear();
     if (delivery) updateDelivery(delivery);
@@ -357,10 +361,10 @@ void (async () => {
     try {
       const url = webURL(tab.url);
       valid = true;
-      if (isPDFURL(url)) detected = "pdf";
+      detected = documentFormat(url);
       el("article").textContent = tab.title || url.hostname;
       el("source").textContent = url.hostname;
-    } catch { note("Open a web page to save it. Local PDFs can be uploaded from the Mac app."); }
+    } catch { note("Open a web page to save it. Local documents can be uploaded from the Mac app."); }
   }
   renderActions();
   void send<State>({ type: "sync" }).then(update).then(findFeeds).catch(report);

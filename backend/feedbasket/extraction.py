@@ -34,9 +34,10 @@ class PublisherHTTPError(FetchError):
         super().__init__(f"Publisher returned HTTP {status}")
 
 
-class PDFUnsupported(FetchError):
-    def __init__(self):
-        super().__init__("The publisher returned a PDF.")
+class DocumentResponse(FetchError):
+    def __init__(self, kind):
+        self.kind = kind
+        super().__init__(f"The publisher returned a {kind.upper()} document.")
 
 
 def normalize_url(value, *, keep_query=False):
@@ -93,8 +94,9 @@ class Document:
     link_header: str = ""
 
 
-def pdf_url(url):
-    return unquote(urlsplit(url).path).lower().endswith(".pdf")
+def document_format(url):
+    extension = unquote(urlsplit(url).path).lower().rsplit(".", 1)[-1]
+    return extension if extension in {"pdf", "epub"} else None
 
 
 def fetch(url, *, resolve_address=public_address, preview=False):
@@ -114,7 +116,7 @@ def fetch(url, *, resolve_address=public_address, preview=False):
                 resource = urlunsplit(("", "", parts.path, parts.query, ""))
                 connection.request("GET", resource, headers={
                     "User-Agent": "FeedBasket/0.1",
-                    "Accept": "text/html, application/rss+xml, application/atom+xml, application/xml, text/xml, application/pdf, */*;q=0.1",
+                    "Accept": "text/html, application/rss+xml, application/atom+xml, application/xml, text/xml, application/pdf, application/epub+zip, */*;q=0.1",
                     "Accept-Encoding": "identity",
                 })
                 result = connection.getresponse()
@@ -128,17 +130,19 @@ def fetch(url, *, resolve_address=public_address, preview=False):
                     raise PublisherHTTPError(result.status)
                 media_type = result.headers.get_content_type()
                 link = result.getheader("Link", "")
-                if media_type == "application/pdf":
-                    if preview:
-                        return Document(current, b"", media_type, link)
-                    raise PDFUnsupported()
-                prefix = result.read(1024)
+                prefix = b"" if media_type in {"application/pdf", "application/epub+zip"} else result.read(1024)
                 if prefix.startswith(b"%PDF-") or (
                     media_type == "application/octet-stream" and b"%PDF-" in prefix
                 ):
+                    media_type = "application/pdf"
+                elif prefix.startswith(b"PK\x03\x04") and (
+                    document_format(current) == "epub" or b"mimetypeapplication/epub+zip" in prefix
+                ):
+                    media_type = "application/epub+zip"
+                if media_type in {"application/pdf", "application/epub+zip"}:
                     if preview:
-                        return Document(current, b"", "application/pdf", link)
-                    raise PDFUnsupported()
+                        return Document(current, b"", media_type, link)
+                    raise DocumentResponse("pdf" if media_type == "application/pdf" else "epub")
                 if preview and media_type not in {
                     "text/html", "application/xhtml+xml", "application/xml", "text/xml", "text/plain",
                     "application/rss+xml", "application/atom+xml", "application/rdf+xml",

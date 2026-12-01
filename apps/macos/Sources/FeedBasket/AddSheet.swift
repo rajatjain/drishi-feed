@@ -24,7 +24,7 @@ struct LibraryAddButton: View {
         .buttonStyle(.plain)
         .buttonBorderShape(.roundedRectangle(radius: BasketTokens.radius))
         .fixedSize()
-        .help("Add a feed, article or PDF")
+        .help("Add a feed, article, PDF or EPUB")
     }
 }
 
@@ -111,14 +111,14 @@ struct AddSheet: View {
             }
 
             VStack(spacing: 7) {
-                Label(file?.url.lastPathComponent ?? "Drop a PDF here", systemImage: "doc.richtext")
+                Label(file?.url.lastPathComponent ?? "Drop a PDF or EPUB here", systemImage: "doc.richtext")
                     .fontWeight(.medium).lineLimit(2)
                 if let file {
                     Text(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))
                         .foregroundStyle(style.color(BasketTokens.muted))
                 }
                 HStack {
-                    Button(file == nil ? "Choose PDF…" : "Replace PDF…") { importing = true }
+                    Button(file == nil ? "Choose file…" : "Replace file…") { importing = true }
                         .buttonStyle(BasketButton())
                     if file != nil { Button("Remove") { file = nil; error = nil }.buttonStyle(.link) }
                 }
@@ -136,7 +136,7 @@ struct AddSheet: View {
                 return true
             } isTargeted: { targeted = $0 }
 
-            if file != nil || (preview?.kind == .article || preview?.kind == .pdf) || (previewError != nil && url != nil) {
+            if file != nil || (preview?.kind == .article || preview?.kind == .pdf || preview?.kind == .epub) || (previewError != nil && url != nil) {
                 LibraryTagPicker(suggestions: tags, selection: $tagSelection)
             }
             if let preview, file == nil, !store.feedCategories.isEmpty,
@@ -162,7 +162,7 @@ struct AddSheet: View {
         .onAppear {
             if let initialFile { choose(initialFile) } else { addressFocused = true }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .epub]) { result in
             do { choose(try result.get()) }
             catch { self.error = error.localizedDescription }
         }
@@ -182,13 +182,14 @@ struct AddSheet: View {
         let presentation: (String, String) = switch preview.kind {
         case .feed: ("Feed", "dot.radiowaves.left.and.right")
         case .article: ("Article", "doc.text")
+        case .epub: ("EPUB link", "doc.richtext")
         case .pdf: ("PDF link", "doc.richtext")
         case .unsupported: ("Unsupported link", "exclamationmark.circle")
         }
         return VStack(alignment: .leading, spacing: 6) {
             Label(presentation.0, systemImage: presentation.1).foregroundStyle(style.accent)
             if preview.kind == .unsupported {
-                Text("This link doesn’t point to an article, feed or PDF. Paste a different link or choose a PDF.")
+                Text("This link doesn’t point to an article, feed, PDF or EPUB. Paste a different link or choose a document.")
                     .foregroundStyle(style.color(BasketTokens.muted))
             } else {
                 Text(preview.title ?? url?.host() ?? preview.url).font(.headline).lineLimit(2)
@@ -212,11 +213,11 @@ struct AddSheet: View {
 
     @ViewBuilder private var actions: some View {
         if let file {
-            Button("Upload PDF") {
+            Button("Upload \(file.url.pathExtension.uppercased())") {
                 run {
                     let access = file.url.startAccessingSecurityScopedResource()
                     defer { if access { file.url.stopAccessingSecurityScopedResource() } }
-                    let article = try await store.importPDF(file.url, id: file.id, tags: tagSelection.forSave())
+                    let article = try await store.importDocument(file.url, id: file.id, tags: tagSelection.forSave())
                     didSave(article)
                 }
             }.buttonStyle(BasketButton(primary: true)).disabled(!store.canUseAPI)
@@ -235,16 +236,17 @@ struct AddSheet: View {
                     Button("Follow website") { subscribe(preview: preview, website: true) }.buttonStyle(BasketButton())
                 }
                 Button("Save article") { save(preview) }.buttonStyle(BasketButton(primary: true))
-            case .pdf:
-                Button("Save PDF link") { save(preview) }.buttonStyle(BasketButton(primary: true))
+            case .pdf, .epub:
+                Button("Save \(preview.kind.rawValue.uppercased()) link") { save(preview) }.buttonStyle(BasketButton(primary: true))
             case .unsupported:
                 if let url { Button("Open in browser") { NSWorkspace.shared.open(url) }.buttonStyle(BasketButton()) }
             }
         } else if previewError != nil, let url, store.canUseAPI {
             Button("Retry") { retry += 1 }.buttonStyle(BasketButton())
             Menu("Save link as…") {
-                Button("Article") { saveAddress(url.absoluteString, title: "", pdf: false) }
-                Button("PDF") { saveAddress(url.absoluteString, title: "", pdf: true) }
+                Button("Article") { saveAddress(url.absoluteString, title: "", format: "article") }
+                Button("PDF") { saveAddress(url.absoluteString, title: "", format: "pdf") }
+                Button("EPUB") { saveAddress(url.absoluteString, title: "", format: "epub") }
             }.fixedSize()
         }
     }
@@ -259,11 +261,11 @@ struct AddSheet: View {
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
             let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            guard values.isRegularFile == true, url.pathExtension.lowercased() == "pdf", let size = values.fileSize else {
-                throw APIError(status: 0, detail: "“\(url.lastPathComponent)” isn’t a PDF. Choose a PDF file to upload.")
+            guard values.isRegularFile == true, ["pdf", "epub"].contains(url.pathExtension.lowercased()), let size = values.fileSize else {
+                throw APIError(status: 0, detail: "“\(url.lastPathComponent)” isn’t supported. Choose a PDF or EPUB to upload.")
             }
             guard (1...104_857_600).contains(size) else {
-                throw APIError(status: 0, detail: "Choose a nonempty PDF up to 100 MiB.")
+                throw APIError(status: 0, detail: "Choose a nonempty PDF or EPUB up to 100 MiB.")
             }
             file = FileChoice(url: url, size: size)
         } catch { self.error = error.localizedDescription }
@@ -278,7 +280,7 @@ struct AddSheet: View {
         do {
             try await Task.sleep(for: .milliseconds(350))
             guard let url else {
-                previewError = "Enter a complete article, feed or PDF URL."
+                previewError = "Enter a complete article, feed, PDF or EPUB URL."
                 return
             }
             looking = true
@@ -318,12 +320,12 @@ struct AddSheet: View {
     }
 
     private func save(_ preview: LinkPreview, withFeed feed: String? = nil) {
-        saveAddress(preview.url, title: preview.title ?? "", pdf: preview.kind == .pdf, feed: feed)
+        saveAddress(preview.url, title: preview.title ?? "", format: preview.kind.rawValue, feed: feed)
     }
 
-    private func saveAddress(_ url: String, title: String, pdf: Bool, feed: String? = nil) {
+    private func saveAddress(_ url: String, title: String, format: String, feed: String? = nil) {
         run {
-            let result = try await store.saveLink(url, title: title, tags: tagSelection.forSave(), pdf: pdf, feed: feed, categoryID: categoryID)
+            let result = try await store.saveLink(url, title: title, tags: tagSelection.forSave(), format: format, feed: feed, categoryID: categoryID)
             didSave(result.article)
         }
     }

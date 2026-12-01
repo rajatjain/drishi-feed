@@ -1,6 +1,6 @@
 # FeedBasket
 
-FeedBasket is a self-hosted RSS reader and read-it-later app for articles and PDFs. Save links from Chrome, then read and highlight in the native macOS app.
+FeedBasket is a self-hosted RSS reader and read-it-later app for articles, PDFs, and EPUB books. Save links from Chrome, then read and highlight in the native macOS app.
 
 ## Why Another Feed/Read-it-Later app?
 
@@ -129,25 +129,29 @@ Hover over an article row to mark it read or unread, archive it, or star it. Whe
 
 Use **+** beside **Subscriptions** in the Mac sidebar to create a category. Drag a feed onto a category to move it, or drag a category onto another to reorder them. The **…** and right-click menus also offer category actions and let you move feeds without dragging. Click a category to read its feeds together, or use **All articles** to see every subscription.
 
-The Mac **Add** sheet and Chrome popup let you choose a category when subscribing. A feed can belong to one category, and deleting a category moves its feeds to **Uncategorized**. Categories sync through your FeedBasket account and are separate from tags on saved articles and PDFs.
+The Mac **Add** sheet and Chrome popup let you choose a category when subscribing. A feed can belong to one category, and deleting a category moves its feeds to **Uncategorized**. Categories sync through your FeedBasket account and are separate from tags on saved articles and documents.
 
-## Save and read PDFs
+## Save and read documents
 
-- **Save from macOS.** Click **+ Add** to paste a PDF link, choose a file, or drag one into the window. FeedBasket stores the URL for a linked PDF and uploads local files to Cloudflare R2. Find both under **Read Later → PDFs**, with the same tags you use for articles. When the sidebar is hidden, **+ Add** moves to the window toolbar.
-- **Save from Chrome.** Open the FeedBasket popup on a PDF tab and choose **Save PDF link**. If detection is inconclusive, open the popup’s settings and select **Save as a PDF link**.
-- **Navigate and search.** Click the current page number, enter a destination, and press Return. Press **⌘F** to see the match count and move between results. Focus Mode puts page and zoom controls in a floating bar at the bottom. FeedBasket saves your reading position so you can resume from it.
+- **Save from macOS.** Click **+ Add** to paste a PDF or EPUB link, choose a file, or drag one into the window. FeedBasket stores the URL for a linked document and uploads local files to Cloudflare R2. Open **Documents** in the sidebar to browse your catalog by format and resume reading. PDFs and EPUBs share tags with articles and stay in the catalog until you archive or delete them. When the sidebar is hidden, **+ Add** moves to the window toolbar.
+- **Save from Chrome.** Open the FeedBasket popup on a direct document URL and choose **Save PDF link** or **Save EPUB link**. If detection is inconclusive, open the popup’s settings and select **Save as a PDF link**.
+- **Browse with the sidebar collapsed.** Click **Subscriptions** for feed articles or **Read Later** for saved articles. Their chevrons toggle feed folders and tag shortcuts. Collapse **Library** to hide Highlights, Starred, Archive, and Trash while keeping the current list open.
+- **Read an EPUB.** Scroll continuously across chapters or select **Fit to Page** in the toolbar and turn pages with a swipe, mouse wheel, or the arrows. Use **Aa → Font** to keep the publisher’s font, use the default system font, or choose Georgia, Palatino, or Charter. **Aa** also controls size and alignment in reflowable books. The footer shows book progress and a stable location you can click to jump. Fit to Page also shows the page within the current chapter or section. Use the chapter list to jump between chapters and **⌘F** to search. Highlights, underlines, and your last reading position follow the text when the book reflows.
+- **Navigate a PDF.** Click the current page number, enter a destination, and press Return. Press **⌘F** to see the match count and move between results. Focus Mode puts page and zoom controls in a floating bar at the bottom. FeedBasket saves your reading position so you can resume from it.
 - **Highlight or underline.** Select text and choose **Highlight** or **Underline** beside the selection. Open **Library → Highlights** to jump back to a saved passage.
-- **Manage storage.** View separate article and PDF quotas in **Settings → Storage**. A saved link uses no R2 storage. To remove an upload from R2, move it to Trash and choose **Delete Permanently**.
+- **Manage storage.** View separate article and document quotas in **Settings → Storage**. A saved link uses no R2 storage. To remove an upload from R2, move it to Trash and choose **Delete Permanently**.
 
-## PDF backend
+## Document backend
 
-PDF links use the existing library API. Save one with `POST /api/v1/articles` and `document_type: "pdf"`. The backend also recognizes URLs ending in `.pdf`. `GET /api/v1/links/preview?url=…` identifies direct feeds, articles with optional feed choices, PDFs, and unsupported files.
+Document links use the existing library API. Save one with `POST /api/v1/articles` and `document_type: "pdf"` or `"epub"`. The backend also recognizes URLs ending in `.pdf` or `.epub`. `GET /api/v1/links/preview?url=…` identifies direct feeds, articles with optional feed choices, PDFs, EPUBs, and unsupported files.
 
-To enable file uploads, set `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in `.env`. Use a private bucket and an R2 S3 key scoped to it with Object Read & Write permissions. `PDF_PREFIX` defaults to `pdfs/`. Both Docker and the CLI use these settings.
+To enable file uploads, set `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in `.env`. Use a private bucket and an R2 S3 key scoped to it with Object Read & Write permissions. `PDF_PREFIX` defaults to `pdfs/`. Both document formats use this prefix. Existing PDF object keys retain their paths.
 
-The import API accepts a raw PDF body up to 100 MiB with `filename`, an `import_id` UUID, and optional repeated `tags` query parameters. Reuse the import ID when retrying the same file. The default PDF quota is 5 GB per account, separate from the article body quota. A file in Trash counts until its R2 deletion succeeds. SQLite backups include PDF metadata and object keys. Back up the R2 files separately to recover files after permanent deletion.
+`POST /api/v1/documents/import` accepts a raw PDF or EPUB body up to 100 MiB with `filename`, an `import_id` UUID, and optional repeated `tags` query parameters. Reuse the import ID when retrying the same file. The shared document quota is 5 GB per account, separate from the article body quota. A file in Trash counts until its R2 deletion succeeds. SQLite backups include document metadata and object keys. Back up the R2 files separately to recover files after permanent deletion.
 
-The running backend documents the PDF reader endpoints, reading position, highlights, and permanent deletion in `/docs`.
+The Mac EPUB reader bundles epub.js 0.3.93 and JSZip 3.10.1 with their licenses in `Sources/FeedBasket/EPUB/vendor`. Run `swift apps/macos/Tests/EPUBWorkflow.swift` from the repository root on macOS to exercise the reader with a local book.
+
+The running backend documents the reader endpoints, reading position, highlights, and permanent deletion in `/docs`.
 
 ## Sync and logs
 
