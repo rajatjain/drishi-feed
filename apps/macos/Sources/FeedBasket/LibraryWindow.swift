@@ -77,7 +77,7 @@ struct LibraryWindow: View {
 
     private var current: Shelf { shelf ?? .rss }
     private var readFilter: String {
-        readFilters[current] ?? (current == .rss || current == .saved ? "All" : "Unread")
+        readFilters[current] ?? "Unread"
     }
 
     private func setReadFilter(_ value: String) {
