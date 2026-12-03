@@ -4,9 +4,9 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from feedbasket import backups, scheduler
-from feedbasket.config import Config
-from feedbasket.db import Job, get_setting, set_setting, write
+from drishi_feed import backups, scheduler
+from drishi_feed.config import Config
+from drishi_feed.db import Job, get_setting, set_setting, write
 
 
 @pytest.mark.parametrize("destination", ["local", "r2"])
@@ -47,6 +47,11 @@ def check_calendar_workflow(config, root, monkeypatch, start_backend, server=Non
         first = next(weekly.glob("*.sqlite"))
         assert first.read_bytes() == (daily / first.name).read_bytes()
         assert not scheduler.tick(engine, config)
+
+        # The first pair came from an older deployment. Rotation must order both prefixes by timestamp.
+        legacy = first.name.replace("drishi-feed-", "feedbasket-", 1)
+        (daily / first.name).rename(daily / legacy)
+        first = first.rename(weekly / legacy)
 
         moment += timedelta(days=1)
         assert scheduler.tick(engine, config)

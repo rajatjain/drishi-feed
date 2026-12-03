@@ -5,13 +5,17 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+def branded_env(key, default=None):
+    return os.getenv("DRISHI_FEED_" + key, os.getenv("FEEDBASKET_" + key, default))
+
+
 @dataclass(frozen=True)
 class Config:
     host: str = "127.0.0.1"
     port: int = 8787
     public_url: str = "http://127.0.0.1:8787"
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
-    db_path: Path = Path.home() / "Library/Application Support/FeedBasket/feedbasket.sqlite"
+    db_path: Path = Path.home() / "Library/Application Support/Drishi Feed/drishi-feed.sqlite"
     google_id: str = ""
     google_secret: str = ""
     admin_username: str = "admin"
@@ -26,7 +30,7 @@ class Config:
     pdf_prefix: str = "pdfs/"
     backup_prefix: str = "backups/"
     backup_destination: str = ""
-    backup_folder: str = "~/Library/Application Support/FeedBasket/Backups"
+    backup_folder: str = "~/Library/Application Support/Drishi Feed/Backups"
     backup_folder_managed: bool = False
     backup_frequency: str = "daily"
     log_dir: Path | None = None
@@ -49,8 +53,10 @@ class Config:
 
     @classmethod
     def load(cls):
-        explicit_path = os.getenv("FEEDBASKET_CONFIG")
-        path = Path(explicit_path or "feedbasket.toml").expanduser().resolve()
+        explicit_path = branded_env("CONFIG")
+        path = Path(explicit_path or "drishi-feed.toml").expanduser().resolve()
+        if not explicit_path and not path.exists() and Path("feedbasket.toml").is_file():
+            path = Path("feedbasket.toml").resolve()
         if path.exists() or explicit_path:
             with path.open("rb") as file:
                 data = tomllib.load(file)
@@ -61,10 +67,17 @@ class Config:
         google = data.get("google", {})
         defaults = data.get("defaults", {})
         db_dir = os.getenv("DB_DIR")
-        db_path = Path(db_dir) / "feedbasket.sqlite" if db_dir else Path(database.get("path", cls.db_path))
-        log_dir = os.getenv("LOGS_DIR") or os.getenv("FEEDBASKET_LOG_DIR") or data.get("logging", {}).get("directory")
+        db_path = Path(db_dir) / "drishi-feed.sqlite" if db_dir else Path(database.get("path", cls.db_path))
+        if db_dir or "path" not in database:
+            legacy = (Path(db_dir) / "feedbasket.sqlite" if db_dir else
+                      Path.home() / "Library/Application Support/FeedBasket/feedbasket.sqlite")
+            if not db_path.expanduser().exists() and legacy.expanduser().is_file():
+                db_path = legacy
+        log_dir = os.getenv("LOGS_DIR") or branded_env("LOG_DIR") or data.get("logging", {}).get("directory")
         backup_dir = os.getenv("BACKUP_DIR")
         backup_folder = backup_dir or defaults.get("backup_folder", cls.backup_folder)
+        if not backup_dir and "backup_folder" not in defaults and db_path.name == "feedbasket.sqlite":
+            backup_folder = str(db_path.parent / "Backups")
         backup_path = path.parent / Path(backup_folder).expanduser()
         config = cls(
             host=server.get("host", cls.host),
@@ -72,11 +85,11 @@ class Config:
             public_url=server.get("public_url", cls.public_url).rstrip("/"),
             allowed_hosts=tuple(server.get("allowed_hosts", cls.allowed_hosts)),
             db_path=(path.parent / db_path.expanduser()).resolve(),
-            google_id=os.getenv("FEEDBASKET_GOOGLE_CLIENT_ID", google.get("client_id", "")).strip(),
-            google_secret=os.getenv("FEEDBASKET_GOOGLE_CLIENT_SECRET", ""),
-            admin_username=os.getenv("ADMIN_USER", os.getenv("FEEDBASKET_ADMIN_USERNAME", cls.admin_username)),
-            admin_password=os.getenv("ADMIN_PASSWORD", os.getenv("FEEDBASKET_ADMIN_PASSWORD", "")),
-            session_secret=os.getenv("FEEDBASKET_SESSION_SECRET", ""),
+            google_id=branded_env("GOOGLE_CLIENT_ID", google.get("client_id", "")).strip(),
+            google_secret=branded_env("GOOGLE_CLIENT_SECRET", ""),
+            admin_username=os.getenv("ADMIN_USER", branded_env("ADMIN_USERNAME", cls.admin_username)),
+            admin_password=os.getenv("ADMIN_PASSWORD", branded_env("ADMIN_PASSWORD", "")),
+            session_secret=branded_env("SESSION_SECRET", ""),
             feed_interval=int(defaults.get("feed_interval_minutes", cls.feed_interval)),
             quota=int(defaults.get("quota_bytes", cls.quota)),
             r2_endpoint_url=os.getenv("R2_ENDPOINT_URL", "").strip().rstrip("/"),

@@ -38,17 +38,19 @@ Save a PDF link from Chrome or upload a file from Mac. Highlight and underline p
 
 ## 1. Start the backend
 
-From the repo root, copy `.env.example` to `.env` and set `ADMIN_USER` and `ADMIN_PASSWORD`. Git ignores `.env`. Set `DB_DIR`, `LOGS_DIR`, and `BACKUP_DIR` there using absolute paths. Both launch methods use those folders. The database file is `feedbasket.sqlite`. Stop one backend before starting the other.
+From the repo root, copy `.env.example` to `.env` and set `ADMIN_USER` and `ADMIN_PASSWORD`. Git ignores `.env`. Set `DB_DIR`, `LOGS_DIR`, and `BACKUP_DIR` there using absolute paths. Both launch methods use those folders. The database file is `drishi-feed.sqlite`. Stop one backend before starting the other.
 
 Use those credentials to open Admin. Create a unique reader username in the Mac app, Chrome, or Admin. Sign in with the same username in both clients. Anyone who can reach your backend and knows your username can open your library.
 
-If you're upgrading, stop the backend before moving an existing `feedbasket.sqlite` to `DB_DIR`. If the file still uses the old product name, rename it after a clean shutdown.
+If you're upgrading, stop the backend before moving an existing `drishi-feed.sqlite` to `DB_DIR`. Existing installs also recognize `feedbasket.sqlite`, `feedbasket.toml`, and the earlier environment variable names. To rename an existing database, stop its backend and checkpoint its WAL before moving the file. Backup retention recognizes both filename prefixes.
 
 ### Docker
 
 You need Docker with Compose and Python 3 on the host for the startup script.
 
-From the repo root, run these on first setup:
+For an existing Compose project named `feedbasket`, stop it with `docker compose -p feedbasket down` before starting the renamed project on the same mounts.
+
+From the repo root, run:
 
 ```sh
 python3 scripts/start-docker.py
@@ -62,7 +64,7 @@ You need Python 3.12+ and `uv`.
 
 ```sh
 cd backend
-cp -n feedbasket.example.toml feedbasket.toml
+cp -n drishi-feed.example.toml drishi-feed.toml
 uv run --locked --env-file ../.env drishi-feed
 ```
 
@@ -82,7 +84,7 @@ Prefer pip? From `backend/`, run `pip install .` in an activated virtual environ
 
 Set `BACKUP_PREFIX` to the relative path containing `daily/` and `weekly/`. Its default is `backups/`. When the R2 connection fields are set, Drishi Feed stores backups at `s3://<bucket>/<BACKUP_PREFIX>/`. The R2 credentials need object read, write, list, and delete access to the bucket. For local storage, set `BACKUP_DESTINATION=local` and use `BACKUP_DIR` as the base folder. Local storage is also the default when the R2 connection fields are empty. A Google Drive–synced folder works as a local destination. Existing snapshots outside the new folders remain available for restore.
 
-To restore a snapshot, download the SQLite file first if it is stored in R2. Stop the backend, move the current database and any `-wal` and `-shm` files aside, then copy the snapshot to `DB_DIR/feedbasket.sqlite` and start the backend. The Mac app shows the backend as offline while it is stopped. After reconnecting, it reloads the restored library and its offline copies.
+To restore a snapshot, download the SQLite file first if it is stored in R2. Stop the backend, move the current database and any `-wal` and `-shm` files aside, then copy the snapshot to `DB_DIR/drishi-feed.sqlite` and start the backend. The Mac app shows the backend as offline while it is stopped. After reconnecting, it reloads the restored library and its offline copies.
 
 Existing local accounts with a unique, valid display name can sign in using that name as their username. For other existing local accounts, stop the backend and run `drishi-feed account --list`, then `drishi-feed account USERNAME --existing-id UUID` with the same backend configuration.
 
@@ -161,25 +163,25 @@ A new RSS subscription imports up to 10 articles dated within the past year. Use
 
 Saved articles show up in the open Mac app as soon as it receives a backend update and syncs. The app catches up from its last saved position on launch or reconnect. Feed fetching still follows each feed’s schedule. Publisher jobs have a shared 60-second deadline for requests and redirects. If **Load older articles** reaches that deadline after reading some pages, it saves its progress for the next request.
 
-- **Backend:** `feedbasket.log` in `LOGS_DIR`. It rotates at 5 MiB and keeps three previous files.
-- **Mac:** **Settings → Diagnostics** opens or copies recent logs. Files are in `~/Library/Logs/FeedBasket`. Rotation is 1 MiB with three previous files.
+- **Backend:** `drishi-feed.log` in `LOGS_DIR`. It rotates at 5 MiB and keeps three previous files.
+- **Mac:** **Settings → Diagnostics** opens or copies recent logs. Files are in `~/Library/Logs/Drishi Feed`. Rotation is 1 MiB with three previous files.
 
 ## Tests
 
 From `backend/`:
 
 ```sh
-uv run --locked pytest --cov=feedbasket
+uv run --locked pytest --cov=drishi_feed
 ```
 
-The suite uses temporary SQLite files and captured publisher data. Coverage excludes `auth.py`. Use `FEEDBASKET_LIVE_TESTS=1` to include the live NASA test. The running backend also serves interactive API docs at `/docs`.
+The suite uses temporary SQLite files and captured publisher data. Coverage excludes `auth.py`. Use `DRISHI_FEED_LIVE_TESTS=1` to include the live NASA test. The running backend also serves interactive API docs at `/docs`.
 
 ### Live Cloudflare R2 smoke test
 
 With the R2 credentials in the repo's `.env`, run from `backend/`:
 
 ```sh
-FEEDBASKET_LIVE_R2_TESTS=1 uv run --locked --env-file ../.env pytest tests/test_live_r2.py
+DRISHI_FEED_LIVE_R2_TESTS=1 uv run --locked --env-file ../.env pytest tests/test_live_r2.py
 ```
 
 The test creates the `tests/` folder marker if needed. It uploads a generated PDF through the backend into a unique prefix under `tests/`, downloads and compares the bytes, then deletes that PDF. The folder marker remains visible in Cloudflare. The default suite uses a local object-storage endpoint.

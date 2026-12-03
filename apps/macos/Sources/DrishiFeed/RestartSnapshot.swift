@@ -64,10 +64,10 @@ struct RestartSnapshot: Codable {
 }
 
 enum RestartHandoff {
-    static let argument = "--feedbasket-resume"
+    static let argument = "--drishi-feed-resume"
     private static let lifetime: TimeInterval = 10 * 60
     private static var directory: URL {
-        URL.cachesDirectory.appending(path: "FeedBasket/Restart", directoryHint: .isDirectory)
+        URL.cachesDirectory.appending(path: "Drishi Feed/Restart", directoryHint: .isDirectory)
     }
 
     static func save(_ snapshot: RestartSnapshot, token: UUID) throws {
@@ -85,7 +85,7 @@ enum RestartHandoff {
     }
 
     static func take(arguments: [String]) -> RestartSnapshot? {
-        guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1),
+        guard let index = arguments.firstIndex(where: { $0 == argument || $0 == "--feedbasket-resume" }), arguments.indices.contains(index + 1),
               let token = UUID(uuidString: arguments[index + 1]) else { return nil }
         let file = file(for: token)
         do {

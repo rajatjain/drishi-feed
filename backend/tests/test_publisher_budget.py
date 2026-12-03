@@ -4,7 +4,7 @@ from time import monotonic
 
 import pytest
 
-from feedbasket import extraction, publisher
+from drishi_feed import extraction, publisher
 
 
 def test_budget_runs_in_a_separate_process():

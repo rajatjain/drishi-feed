@@ -5,6 +5,26 @@ enum StorageMigration {
     static let previousID = "app.feedbasket.reader"
     static let preferencesID = "app.drishi.feed"
 
+    static func migrateSupportFiles() throws {
+        let files = FileManager.default
+        let logs = URL.libraryDirectory.appending(path: "Logs", directoryHint: .isDirectory)
+        for parent in [URL.cachesDirectory, logs] {
+            let old = parent.appending(path: "FeedBasket")
+            let new = parent.appending(path: folderName)
+            if files.fileExists(atPath: old.path), !files.fileExists(atPath: new.path) {
+                try files.moveItem(at: old, to: new)
+            }
+        }
+        let folder = logs.appending(path: folderName)
+        for suffix in ["", ".1", ".2", ".3"] {
+            let old = folder.appending(path: "feedbasket.log" + suffix)
+            let new = folder.appending(path: "drishi-feed.log" + suffix)
+            if files.fileExists(atPath: old.path), !files.fileExists(atPath: new.path) {
+                try files.moveItem(at: old, to: new)
+            }
+        }
+    }
+
     static func migrateLibrary(in support: URL) throws {
         let files = FileManager.default
         let old = support.appending(path: "FeedBasket", directoryHint: .isDirectory)

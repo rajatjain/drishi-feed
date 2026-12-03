@@ -6,10 +6,10 @@ let appearance, locationsPending = true, fixedLayout = false;
 function styleChapter(contents) {
     if (fixedLayout || !appearance) return;
     const doc = contents.document;
-    let style = doc.getElementById("feedbasket-typography");
+    let style = doc.getElementById("drishi-feed-typography");
     if (!style) {
         style = doc.createElementNS("http://www.w3.org/1999/xhtml", "style");
-        style.id = "feedbasket-typography";
+        style.id = "drishi-feed-typography";
         doc.head.appendChild(style);
     }
     const { font, alignment } = appearance;

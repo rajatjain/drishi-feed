@@ -11,10 +11,10 @@ from alembic.config import Config as AlembicConfig
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from feedbasket import auth, scheduler
-from feedbasket.config import Config
-from feedbasket.db import Article, Highlight, Job, make_engine, write
-from feedbasket.main import create_app
+from drishi_feed import auth, scheduler
+from drishi_feed.config import Config
+from drishi_feed.db import Article, Highlight, Job, make_engine, write
+from drishi_feed.main import create_app
 
 
 def headers(token):

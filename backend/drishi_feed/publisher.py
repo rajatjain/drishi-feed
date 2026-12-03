@@ -26,7 +26,7 @@ class Budget:
             raise DeadlineExceeded()
         request = json.dumps((operation, args)).encode()
         with subprocess.Popen(
-            [sys.executable, "-m", "feedbasket.publisher"],
+            [sys.executable, "-m", "drishi_feed.publisher"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True,
         ) as worker:
             try:

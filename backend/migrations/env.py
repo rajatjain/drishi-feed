@@ -1,7 +1,7 @@
 from alembic import context
 
-from feedbasket.config import Config
-from feedbasket.db import Base, make_engine
+from drishi_feed.config import Config
+from drishi_feed.db import Base, make_engine
 
 
 def migrate(connection):

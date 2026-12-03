@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "feedbasket"
+name = "drishi-feed"
 version = "0.1.0"
 description = "Local RSS and read-later backend"
 requires-python = ">=3.12"
@@ -33,18 +33,18 @@ dev = [
 ]
 
 [project.scripts]
-drishi-feed = "feedbasket.main:run"
-feedbasket = "feedbasket.main:run"
+drishi-feed = "drishi_feed.main:run"
+feedbasket = "drishi_feed.main:run"
 
 [tool.setuptools]
-packages = ["feedbasket", "feedbasket.migrations", "feedbasket.migrations.versions"]
+packages = ["drishi_feed", "drishi_feed.migrations", "drishi_feed.migrations.versions"]
 
 [tool.setuptools.package-dir]
-"feedbasket.migrations" = "migrations"
+"drishi_feed.migrations" = "migrations"
 
 [tool.setuptools.package-data]
-feedbasket = ["templates/*.html", "*.cjs"]
-"feedbasket.migrations" = ["script.py.mako"]
+drishi_feed = ["templates/*.html", "*.cjs"]
+"drishi_feed.migrations" = ["script.py.mako"]
 
 [tool.coverage.run]
-omit = ["*/feedbasket/auth.py"]
+omit = ["*/drishi_feed/auth.py"]

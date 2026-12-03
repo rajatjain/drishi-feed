@@ -4,7 +4,7 @@ import SwiftUI
 
 @MainActor @Observable
 final class InstalledAppUpdate {
-    private static let buildIDKey = "FeedBasketBuildID"
+    private static let buildIDKey = "DrishiFeedBuildID"
     private let installURL = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Applications/Drishi Feed.app", directoryHint: .isDirectory)
     private let runningBuildID = Bundle.main.object(forInfoDictionaryKey: buildIDKey) as? String
@@ -57,7 +57,7 @@ final class InstalledAppUpdate {
                 fi
                 sleep 1
             done
-            """, "feedbasket-relaunch", String(ProcessInfo.processInfo.processIdentifier), installURL.path,
+            """, "drishi-feed-relaunch", String(ProcessInfo.processInfo.processIdentifier), installURL.path,
             RestartHandoff.argument, token.uuidString]
         do { try relaunch.run() }
         catch {

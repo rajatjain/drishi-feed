@@ -18,7 +18,7 @@ def configure(directory):
         datefmt="%Y-%m-%dT%H:%M:%S%z",
     )
     file = RotatingFileHandler(
-        directory / "feedbasket.log", maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
+        directory / "drishi-feed.log", maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
     )
     console = logging.StreamHandler()
     for handler in (file, console):

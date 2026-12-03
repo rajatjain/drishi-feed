@@ -12,24 +12,24 @@ WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-install-project
-COPY backend/feedbasket ./feedbasket
+COPY backend/drishi_feed ./drishi_feed
 COPY backend/migrations ./migrations
 # Install the local project from the copied source while retaining dependency caches.
-ARG FEEDBASKET_BUILD_SOURCE
+ARG DRISHI_FEED_BUILD_SOURCE
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-editable --reinstall-package feedbasket
+    uv sync --locked --no-dev --no-editable --reinstall-package drishi-feed
 
 FROM python:3.13-slim-bookworm
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    FEEDBASKET_CONFIG=/app/feedbasket.toml \
-    FEEDBASKET_NODE_DIR=/opt/readability
+    DRISHI_FEED_CONFIG=/app/drishi-feed.toml \
+    DRISHI_FEED_NODE_DIR=/opt/readability
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=readability /usr/local/bin/node /usr/local/bin/node
 COPY --from=readability /opt/readability /opt/readability
-COPY backend/feedbasket.docker.toml /app/feedbasket.toml
+COPY backend/drishi-feed.docker.toml /app/drishi-feed.toml
 RUN mkdir /data /backups && chown 1000:1000 /data /backups
 USER 1000:1000
 EXPOSE 12000

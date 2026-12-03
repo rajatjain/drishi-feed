@@ -160,7 +160,7 @@ def current_account(request: Request):
 def google(request):
     client = request.app.state.google
     if not client:
-        raise HTTPException(503, "Configure Google sign-in in feedbasket.toml and the environment")
+        raise HTTPException(503, "Configure Google sign-in in drishi-feed.toml and the environment")
     return client
 
 

@@ -90,7 +90,7 @@ final class BasketStore {
         storage = nil
         disk = profile.map { Disk(origin: origin.absoluteString, account: $0.id) }
         epubFileCache = disk.map {
-            EPUBFileCache(directory: URL.cachesDirectory.appending(path: "FeedBasket/EPUB")
+            EPUBFileCache(directory: URL.cachesDirectory.appending(path: "Drishi Feed/EPUB")
                 .appending(path: $0.directory.lastPathComponent, directoryHint: .isDirectory))
         }
         do { if let disk { library = try disk.load() } }

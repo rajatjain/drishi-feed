@@ -12,9 +12,9 @@ def backend_source_digest():
     backend = Path("backend")
     inputs = [Path("Dockerfile"), Path(".dockerignore")]
     inputs.extend(backend / name for name in (
-        "pyproject.toml", "uv.lock", "package.json", "package-lock.json", "feedbasket.docker.toml",
+        "pyproject.toml", "uv.lock", "package.json", "package-lock.json", "drishi-feed.docker.toml",
     ))
-    for directory in ("feedbasket", "migrations"):
+    for directory in ("drishi_feed", "migrations"):
         inputs.extend(path for path in (backend / directory).rglob("*")
                       if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc")
 
@@ -27,9 +27,9 @@ def backend_source_digest():
 
 def main():
     os.chdir(Path(__file__).resolve().parents[1])
-    os.environ.setdefault("FEEDBASKET_HOST_UID", str(os.getuid()))
-    os.environ.setdefault("FEEDBASKET_HOST_GID", str(os.getgid()))
-    os.environ["FEEDBASKET_BUILD_SOURCE"] = backend_source_digest()
+    os.environ.setdefault("DRISHI_FEED_HOST_UID", str(os.getuid()))
+    os.environ.setdefault("DRISHI_FEED_HOST_GID", str(os.getgid()))
+    os.environ["DRISHI_FEED_BUILD_SOURCE"] = backend_source_digest()
     compose = ["docker", "compose"]
     config = json.loads(subprocess.check_output([*compose, "config", "--format", "json"]))
     for mount in config["services"]["backend"]["volumes"]:

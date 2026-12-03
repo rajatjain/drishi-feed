@@ -14,12 +14,12 @@
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
-      <key>UTTypeIdentifier</key><string>app.feedbasket.reader.subscription</string>
+      <key>UTTypeIdentifier</key><string>app.drishi.feed.subscription</string>
       <key>UTTypeDescription</key><string>Drishi Feed subscription</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict>
     <dict>
-      <key>UTTypeIdentifier</key><string>app.feedbasket.reader.feed-category</string>
+      <key>UTTypeIdentifier</key><string>app.drishi.feed.feed-category</string>
       <key>UTTypeDescription</key><string>Drishi Feed category</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict>

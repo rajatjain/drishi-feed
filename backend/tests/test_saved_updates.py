@@ -6,10 +6,10 @@ from time import monotonic, sleep
 import httpx
 import uvicorn
 
-from feedbasket import auth
-from feedbasket.config import Config
-from feedbasket.db import make_engine, write
-from feedbasket.main import create_app, migrate
+from drishi_feed import auth
+from drishi_feed.config import Config
+from drishi_feed.db import make_engine, write
+from drishi_feed.main import create_app, migrate
 
 
 @contextmanager

@@ -21,7 +21,7 @@ from .db import Job, enqueue, get_setting, now, set_setting, write
 TIMEZONE = ZoneInfo("Asia/Kolkata")
 RETENTION = 2
 NEXT_AT = "backup_calendar_next_at"
-SNAPSHOT = re.compile(r"feedbasket-(\d{8}T\d{6})(\d{6})?Z-[a-f0-9]{12}\.sqlite")
+SNAPSHOT = re.compile(r"(?:drishi-feed|feedbasket)-(\d{8}T\d{6})(\d{6})?Z-[a-f0-9]{12}\.sqlite")
 log = logging.getLogger(__name__)
 
 
@@ -80,7 +80,7 @@ def schedule(db, config, moment):
 def atomic_file(destination):
     folder = destination.parent
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd, staging = tempfile.mkstemp(prefix=".feedbasket-", suffix=".tmp", dir=folder)
+    fd, staging = tempfile.mkstemp(prefix=".drishi-feed-", suffix=".tmp", dir=folder)
     os.close(fd)
     try:
         yield Path(staging)
@@ -179,7 +179,7 @@ def prune(storage, tier):
 
 
 def snapshot_name(target):
-    return f"feedbasket-{target[1:-12]}-{target[-12:]}.sqlite"
+    return f"drishi-feed-{target[1:-12]}-{target[-12:]}.sqlite"
 
 
 def staging_path(db_path, name):
@@ -191,6 +191,7 @@ def clean_staging(db, db_path):
         Job.kind == "backup", Job.target.startswith("w"), Job.status.in_(("queued", "running", "failed")),
     ))
     keep = {staging_path(db_path, snapshot_name(target)).name for target in retryable}
+    keep.update(name.replace(".drishi-feed-", ".feedbasket-") for name in tuple(keep))
     prefix = f".{db_path.name}."
     suffix = ".pending"
     try:
@@ -223,13 +224,21 @@ def run_backup(engine, config, *, job_id):
     staged = staging_path(config.db_path, name) if kind == "w" else None
     try:
         storage = R2Storage(config) if config.backup_uses_r2 else LocalStorage(Path(current["destination"]))
+        legacy_name = name.replace("drishi-feed-", "feedbasket-", 1)
+        legacy_daily = f"daily/{legacy_name}"
+        if staged is not None and not staged.exists():
+            legacy_stage = staging_path(config.db_path, legacy_name)
+            if legacy_stage.is_file():
+                staged = legacy_stage
+        if kind == "w" and storage.exists(legacy_daily):
+            daily, weekly = legacy_daily, f"weekly/{legacy_name}"
         if not storage.exists(daily):
             if staged is not None:
                 if not staged.exists():
                     snapshot(config.db_path, staged)
                 storage.save(staged, daily)
             else:
-                with tempfile.TemporaryDirectory(prefix="feedbasket-backup-") as directory:
+                with tempfile.TemporaryDirectory(prefix="drishi-feed-backup-") as directory:
                     source = Path(directory) / name
                     snapshot(config.db_path, source)
                     storage.save(source, daily)

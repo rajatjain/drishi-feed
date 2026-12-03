@@ -4,9 +4,9 @@
 !backend/uv.lock
 !backend/package.json
 !backend/package-lock.json
-!backend/feedbasket.docker.toml
-!backend/feedbasket/
-!backend/feedbasket/**
+!backend/drishi-feed.docker.toml
+!backend/drishi_feed/
+!backend/drishi_feed/**
 !backend/migrations/
 !backend/migrations/**
 **/__pycache__/

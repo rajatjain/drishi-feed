@@ -4,7 +4,7 @@ import { paletteID } from "./palettes.js";
 
 const storage = chrome.storage.local;
 const queuePrefix = "save:";
-const alarm = "sync-feedbasket";
+const alarm = "sync-drishi-feed";
 const categoryKey = (session: Session) => `feed-categories:${session.origin}:${session.profile.id}`;
 const recentTagKey = (session: Session) => `recent-tags:${session.origin}:${session.profile.id}`;
 
@@ -188,6 +188,7 @@ function serial<T>(work: () => Promise<T>): Promise<T> {
 function scheduleSync() { return serial(sync).catch(console.warn); }
 
 async function start() {
+  await chrome.alarms.clear("sync-feedbasket");
   if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm, { periodInMinutes: 0.5 });
   await scheduleSync();
 }

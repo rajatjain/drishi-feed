@@ -9,8 +9,8 @@ from xml.etree import ElementTree
 import pytest
 from sqlalchemy import select
 
-from feedbasket import extraction, feeds, library, publisher as publisher_jobs, scheduler
-from feedbasket.db import Article, Feed, FeedEntry, Job, now, write
+from drishi_feed import extraction, feeds, library, publisher as publisher_jobs, scheduler
+from drishi_feed.db import Article, Feed, FeedEntry, Job, now, write
 
 DATA = Path(__file__).with_name("data")
 ATOM = "{http://www.w3.org/2005/Atom}"

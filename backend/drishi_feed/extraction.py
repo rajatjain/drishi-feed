@@ -218,7 +218,7 @@ def mozilla(data, url):
         return None
     worker = Path(__file__).with_name("readability.cjs")
     source_directory = worker.parent.parent
-    node_directory = os.getenv("FEEDBASKET_NODE_DIR")
+    node_directory = os.getenv("DRISHI_FEED_NODE_DIR", os.getenv("FEEDBASKET_NODE_DIR"))
     if not node_directory and (source_directory / "package.json").is_file():
         node_directory = source_directory
     try:

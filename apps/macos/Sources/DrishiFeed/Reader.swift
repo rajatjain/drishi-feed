@@ -128,8 +128,8 @@ struct ReaderPage: NSViewRepresentable {
                   font: \(preferences.size)px/\(preferences.lineHeight) \(preferences.cssFont); text-align: \(preferences.textAlignment); }
         article > :first-child { margin-block-start: 0; }
         a { color: \(style.css(style.accentPair)); }
-        ::highlight(feedbasket) { background-color: #ffe873; color: #202020; }
-        ::highlight(feedbasket-selection) { background-color: \(style.css(style.palette.selection)); color: #252924; }
+        ::highlight(drishi-feed) { background-color: #ffe873; color: #202020; }
+        ::highlight(drishi-feed-selection) { background-color: \(style.css(style.palette.selection)); color: #252924; }
         article.text-selection::selection, article.text-selection *::selection { background-color: transparent; color: inherit; }
         #selection-highlight { position: fixed; z-index: 1; padding: 5px \(BasketTokens.spacing)px;
                                border: 1px solid \(style.css(BasketTokens.line));
@@ -215,7 +215,7 @@ struct ReaderPage: NSViewRepresentable {
         func updateHighlightAvailability(in webView: WKWebView) {
             guard loaded, highlightEnabled != canHighlight else { return }
             highlightEnabled = canHighlight
-            webView.callAsyncJavaScript("window.feedbasketHighlightEnabled?.(enabled);",
+            webView.callAsyncJavaScript("window.drishiFeedHighlightEnabled?.(enabled);",
                 arguments: ["enabled": canHighlight], in: nil, in: .defaultClient, completionHandler: nil)
         }
 
@@ -271,7 +271,7 @@ struct ReaderPage: NSViewRepresentable {
                         index = text.indexOf(mark.quote, index + 1);
                     }
                 }
-                if (CSS.highlights) CSS.highlights.set('feedbasket', new Highlight(...ranges));
+                if (CSS.highlights) CSS.highlights.set('drishi-feed', new Highlight(...ranges));
                 """, arguments: ["marks": marks, "target": jump ?? ""], in: nil, in: .defaultClient, completionHandler: nil)
         }
 
@@ -282,7 +282,7 @@ struct ReaderPage: NSViewRepresentable {
             let rows = feeds.map { feed in
                 let publisher = feed.publisher
                 return ["title": publisher.title, "domain": publisher.domain, "monogram": publisher.monogram,
-                        "action": "feedbasket-subscribe:" + Data(publisher.url.utf8).base64EncodedString()]
+                        "action": "drishi-feed-subscribe:" + Data(publisher.url.utf8).base64EncodedString()]
             }
             webView.callAsyncJavaScript("""
                 const footer = document.getElementById("linked-feeds");
@@ -317,8 +317,8 @@ struct ReaderPage: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             if action.navigationType == .linkActivated, let url = action.request.url {
-                if url.scheme == "feedbasket-subscribe",
-                   let data = Data(base64Encoded: String(url.absoluteString.dropFirst("feedbasket-subscribe:".count))),
+                if url.scheme == "drishi-feed-subscribe",
+                   let data = Data(base64Encoded: String(url.absoluteString.dropFirst("drishi-feed-subscribe:".count))),
                    let address = String(data: data, encoding: .utf8),
                    let feed = feeds.first(where: { $0.url == address }) {
                     subscribe?(feed)
@@ -380,9 +380,9 @@ enum ArticleSelection {
             if (fragments.length) {
                 const fill = new Highlight(...fragments);
                 fill.priority = 1;
-                CSS.highlights.set('feedbasket-selection', fill);
+                CSS.highlights.set('drishi-feed-selection', fill);
             } else {
-                CSS.highlights.delete('feedbasket-selection');
+                CSS.highlights.delete('drishi-feed-selection');
             }
             articleBody.classList.toggle('text-selection', fragments.length > 0);
         }
@@ -415,7 +415,7 @@ enum ArticleSelection {
             const below = last.bottom + inset;
             button.style.top = `${fitsAbove ? above : Math.min(below, window.innerHeight - button.offsetHeight - inset)}px`;
         }
-        window.feedbasketHighlightEnabled = value => { enabled = value; update(); };
+        window.drishiFeedHighlightEnabled = value => { enabled = value; update(); };
         document.addEventListener('selectionchange', update);
         window.addEventListener('scroll', position, true);
         window.addEventListener('resize', position);

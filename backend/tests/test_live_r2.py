@@ -11,13 +11,13 @@ from botocore.exceptions import ClientError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from feedbasket import r2, scheduler
-from feedbasket.config import Config
-from feedbasket.db import Article, Job
+from drishi_feed import r2, scheduler
+from drishi_feed.config import Config
+from drishi_feed.db import Article, Job
 
 pytestmark = pytest.mark.skipif(
-    os.getenv("FEEDBASKET_LIVE_R2_TESTS") != "1",
-    reason="Set FEEDBASKET_LIVE_R2_TESTS=1 to use Cloudflare R2",
+    os.getenv("DRISHI_FEED_LIVE_R2_TESTS") != "1",
+    reason="Set DRISHI_FEED_LIVE_R2_TESTS=1 to use Cloudflare R2",
 )
 
 

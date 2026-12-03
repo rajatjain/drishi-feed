@@ -4,14 +4,14 @@ from time import monotonic, sleep
 import pytest
 from fastapi.testclient import TestClient
 
-from feedbasket import auth
-from feedbasket.config import Config
-from feedbasket.db import write
-from feedbasket.main import create_app
+from drishi_feed import auth
+from drishi_feed.config import Config
+from drishi_feed.db import write
+from drishi_feed.main import create_app
 
 pytestmark = pytest.mark.skipif(
-    os.getenv("FEEDBASKET_LIVE_TESTS") != "1",
-    reason="Set FEEDBASKET_LIVE_TESTS=1 to fetch from NASA",
+    os.getenv("DRISHI_FEED_LIVE_TESTS") != "1",
+    reason="Set DRISHI_FEED_LIVE_TESTS=1 to fetch from NASA",
 )
 
 

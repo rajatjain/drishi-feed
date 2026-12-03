@@ -26,7 +26,10 @@ app="$PWD/dist/Drishi Feed.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/DrishiFeed"
 cp Info.plist "$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :FeedBasketBuildID string $(/usr/bin/uuidgen)" "$app/Contents/Info.plist"
+build_id=$(/usr/bin/uuidgen)
+/usr/libexec/PlistBuddy -c "Add :DrishiFeedBuildID string $build_id" "$app/Contents/Info.plist"
+# Earlier installed builds use this key to detect their replacement.
+/usr/libexec/PlistBuddy -c "Add :FeedBasketBuildID string $build_id" "$app/Contents/Info.plist"
 cp CobaltBasket.icns "$app/Contents/Resources/CobaltBasket.icns"
 cp -R Sources/DrishiFeed/EPUB "$app/Contents/Resources/"
 cp ../design/icons/drishi-feed-dock-dark.png "$app/Contents/Resources/"

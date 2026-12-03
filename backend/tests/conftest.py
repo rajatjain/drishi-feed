@@ -11,10 +11,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 
-from feedbasket import auth
-from feedbasket.config import Config
-from feedbasket.db import write
-from feedbasket.main import create_app
+from drishi_feed import auth
+from drishi_feed.config import Config
+from drishi_feed.db import write
+from drishi_feed.main import create_app
 
 
 @contextmanager

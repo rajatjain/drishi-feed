@@ -13,7 +13,7 @@
 - Use the app's real HTTP routes through its test client. Run a disposable API server on a loopback port when the behavior depends on live HTTP, streaming, or restart and reconnect.
 - Use the publisher data in [backend/tests/data](backend/tests/data) and serve it from a local HTTP test server when the workflow fetches feeds or articles. Keep the default suite reproducible. Use the existing opt-in live publisher tests for checks that need a public site.
 - Exercise real implementations instead of mocks. Where a test needs to point the fetcher at a local publisher, keep that substitution at the network boundary so parsing, extraction, database writes, and job handling still run. Add focused unit tests where they help cover edge cases.
-- Use temporary files and isolated accounts, and stop any services you start for a test. Run `uv run --locked pytest --cov=feedbasket` from `backend/`. Keep authentication excluded from coverage as configured in `pyproject.toml`.
+- Use temporary files and isolated accounts, and stop any services you start for a test. Run `uv run --locked pytest --cov=drishi_feed` from `backend/`. Keep authentication excluded from coverage as configured in `pyproject.toml`.
 
 ## UI components
 

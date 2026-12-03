@@ -138,7 +138,7 @@ def run():
         config = Config.load()
         if arguments.reload:
             source = Path(__file__).resolve().parent
-            uvicorn.run("feedbasket.main:create_server_app", host=config.host, port=config.port,
+            uvicorn.run("drishi_feed.main:create_server_app", host=config.host, port=config.port,
                         factory=True, reload=True, reload_dirs=[str(source), str(source.parent / "migrations")],
                         access_log=False, timeout_graceful_shutdown=5)
         else:

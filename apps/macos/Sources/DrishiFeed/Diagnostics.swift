@@ -3,8 +3,8 @@ import SwiftUI
 
 @MainActor
 enum Diagnostics {
-    static let directory = URL.libraryDirectory.appending(path: "Logs/FeedBasket", directoryHint: .isDirectory)
-    private static let file = directory.appending(path: "feedbasket.log")
+    static let directory = URL.libraryDirectory.appending(path: "Logs/Drishi Feed", directoryHint: .isDirectory)
+    private static let file = directory.appending(path: "drishi-feed.log")
     private static let limit = 1024 * 1024
     private static let clock = ISO8601DateFormatter()
 

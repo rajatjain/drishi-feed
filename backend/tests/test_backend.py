@@ -14,10 +14,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
-from feedbasket import admin, auth, backups, extraction, feeds, library, scheduler
-from feedbasket.config import Config
-from feedbasket.db import Account, Article, ArticleTag, ArticleURL, Feed, FeedEntry, Job, LoginSession, get_setting, make_engine, now, set_setting, write
-from feedbasket.main import create_app
+from drishi_feed import admin, auth, backups, extraction, feeds, library, scheduler
+from drishi_feed.config import Config
+from drishi_feed.db import Account, Article, ArticleTag, ArticleURL, Feed, FeedEntry, Job, LoginSession, get_setting, make_engine, now, set_setting, write
+from drishi_feed.main import create_app
 
 DATA = Path(__file__).with_name("data")
 FEED_URL = "https://www.nasa.gov/feed/"
@@ -192,7 +192,7 @@ def test_migration_preserves_legacy_google_admin_as_reader(tmp_path):
 
 def test_save_dedup_archive_trash_and_sync(backend, caplog):
     app, client, token, ids = backend
-    caplog.set_level("INFO", logger="feedbasket.api")
+    caplog.set_level("INFO", logger="drishi_feed.api")
     client.headers.update(bearer(token))
     article_id = ids["article"]
     path = f"/api/v1/articles/{article_id}"
@@ -561,7 +561,7 @@ def test_expired_backup_staging_cleanup_preserves_pending_retries(backend, monke
             assert job.status == ("queued" if attempt < 3 else "failed")
             job_id = job.id
         scheduler.clean_expired(engine, config, sunday)
-        staged, = config.db_path.parent.glob(f".{config.db_path.name}.feedbasket-*.sqlite.pending")
+        staged, = config.db_path.parent.glob(f".{config.db_path.name}.drishi-feed-*.sqlite.pending")
     data = staged.read_bytes()
     unrelated = staged.with_name(f".other.sqlite.{next((root / 'daily').glob('*.sqlite')).name}.pending")
     unrelated.write_bytes(b"Another database's staging file")

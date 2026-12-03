@@ -7,8 +7,8 @@ struct FeedSidebarDrag: Codable, Sendable {
 
         var type: UTType {
             switch self {
-            case .feed: UTType(exportedAs: "app.feedbasket.reader.subscription", conformingTo: .data)
-            case .category: UTType(exportedAs: "app.feedbasket.reader.feed-category", conformingTo: .data)
+            case .feed: UTType(exportedAs: "app.drishi.feed.subscription", conformingTo: .data)
+            case .category: UTType(exportedAs: "app.drishi.feed.feed-category", conformingTo: .data)
             }
         }
     }

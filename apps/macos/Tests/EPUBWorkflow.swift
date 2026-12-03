@@ -96,7 +96,7 @@ import WebKit
                 const c = rendition.getContents().find(c => c.sectionIndex === 1);
                 const css = c.window.getComputedStyle(c.document.querySelector("p"));
                 const expected = settings.font === "system" ? "system-ui" : settings.font;
-                if (expected === "publisher") return !c.document.getElementById("feedbasket-typography").textContent.trim();
+                if (expected === "publisher") return !c.document.getElementById("drishi-feed-typography").textContent.trim();
                 return css.fontFamily.includes(expected) && css.textAlign === settings.alignment;
                 """, ["settings":custom]) as? Bool
             try require(ok == true, "Incorrect font or alignment for " + font + " / " + alignment)

@@ -19,7 +19,7 @@ from .db import Account, AllowedAccount, Feed, Job, LoginAttempt, LoginSession, 
 router = APIRouter(prefix="/admin", include_in_schema=False)
 log = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
-ADMIN_COOKIE = "feedbasket_admin"
+ADMIN_COOKIE = "drishi_feed_admin"
 ADMIN_TTL = 1800
 
 
