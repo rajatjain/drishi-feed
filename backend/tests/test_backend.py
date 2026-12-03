@@ -10,13 +10,14 @@ import pytest
 from alembic import command
 from alembic.config import Config as AlembicConfig
 from fastapi import HTTPException
+from fastapi.responses import RedirectResponse
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from drishi_feed import admin, auth, backups, extraction, feeds, library, scheduler
 from drishi_feed.config import Config
-from drishi_feed.db import Account, Article, ArticleTag, ArticleURL, Feed, FeedEntry, Job, LoginSession, get_setting, make_engine, now, set_setting, write
+from drishi_feed.db import Account, AllowedAccount, Article, ArticleTag, ArticleURL, Feed, FeedEntry, Job, LoginSession, get_setting, make_engine, now, set_setting, write
 from drishi_feed.main import create_app
 
 DATA = Path(__file__).with_name("data")
@@ -706,6 +707,34 @@ def test_starred_articles_sync_and_survive_archive_and_trash(backend):
     assert starred_ids() == {ids["article"]}
     assert client.patch(saved_path, json={"starred": False}).json()["starred"] is False
     assert starred_ids() == set()
+
+
+@pytest.mark.parametrize("cookie_name", ["drishi_feed_browser", "feedbasket_browser"])
+def test_google_login_browser_cookie(start_backend, backend_config, cookie_name):
+    class GoogleProvider:
+        async def authorize_redirect(self, request, uri, **options):
+            return RedirectResponse(uri)
+
+        async def authorize_access_token(self, request):
+            return {"userinfo": READER}
+
+    with start_backend(backend_config, follow_redirects=False) as (app, client):
+        app.state.google = GoogleProvider()
+        with write(app.state.engine) as db:
+            db.add(AllowedAccount(email=READER["email"]))
+        login = client.post("/api/v1/auth/start").json()
+        start = client.get(login["authorization_url"])
+        assert set(start.cookies) == {"drishi_feed_browser"}
+        signed = start.cookies["drishi_feed_browser"]
+        client.cookies.clear()
+        cookies = f"{cookie_name}={signed}"
+        if cookie_name == "drishi_feed_browser":
+            cookies += "; feedbasket_browser=stale"
+        callback = client.get(start.headers["location"], headers={"Cookie": cookies})
+        assert callback.status_code == 303
+        assert callback.headers["set-cookie"].startswith(f"{cookie_name}=null;")
+        poll = client.post("/api/v1/auth/poll", json={"secret": login["secret"]})
+        assert poll.json()["status"] == "complete"
 
 
 def test_username_connects_both_clients_without_google(tmp_path):

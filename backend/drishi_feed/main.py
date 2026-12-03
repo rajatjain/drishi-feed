@@ -16,6 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import HTTPConnection
 
 from . import admin, api, auth, logs, scheduler
 from .config import Config
@@ -38,6 +39,21 @@ def migrate(engine):
     with write(engine) as db:
         if get_setting(db, "library_id", None) is None:
             set_setting(db, "library_id", uuid4())
+
+
+class BrowserSessionMiddleware:
+    def __init__(self, app, **options):
+        self.current = SessionMiddleware(app, session_cookie="drishi_feed_browser", **options)
+        self.legacy = SessionMiddleware(app, session_cookie="feedbasket_browser", **options)
+
+    async def __call__(self, scope, receive, send):
+        session = self.current
+        # A browser returning from Google may have started sign-in before the rename.
+        if scope["type"] == "http" and scope["path"] == "/auth/google/callback":
+            cookies = HTTPConnection(scope).cookies
+            if self.current.session_cookie not in cookies and self.legacy.session_cookie in cookies:
+                session = self.legacy
+        await session(scope, receive, send)
 
 
 def create_app(config: Config | None = None, *, start_worker=True, configure_logging=False):
@@ -83,8 +99,8 @@ def create_app(config: Config | None = None, *, start_worker=True, configure_log
     app.state.config = config
     app.state.google = auth.google_client(config)
     app.state.admin_sessions = admin.AdminSessions()
-    app.add_middleware(SessionMiddleware, secret_key=config.session_secret or secrets.token_urlsafe(32),
-                       session_cookie="feedbasket_browser", max_age=1800, https_only=config.public_url.startswith("https://"))
+    app.add_middleware(BrowserSessionMiddleware, secret_key=config.session_secret or secrets.token_urlsafe(32),
+                       max_age=1800, https_only=config.public_url.startswith("https://"))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(config.allowed_hosts), www_redirect=False)
 
     @app.middleware("http")
