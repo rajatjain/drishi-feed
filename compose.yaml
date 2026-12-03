@@ -1,5 +1,6 @@
 services:
   backend:
+    image: drishi-feed-backend:local
     build:
       context: .
       args:

@@ -33,4 +33,4 @@ COPY backend/feedbasket.docker.toml /app/feedbasket.toml
 RUN mkdir /data /backups && chown 1000:1000 /data /backups
 USER 1000:1000
 EXPOSE 12000
-CMD ["feedbasket"]
+CMD ["drishi-feed"]
