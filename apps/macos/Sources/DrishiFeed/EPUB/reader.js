@@ -1,4 +1,4 @@
-// FeedBasket owns navigation and annotations. Publisher content stays in sandboxed frames.
+// Drishi Feed owns navigation and annotations. Publisher content stays in sandboxed frames.
 const send = (type, data = {}) => window.webkit.messageHandlers.reader.postMessage({ type, ...data });
 let book, rendition, toc, hits = [], hitIndex = -1, searchGeneration = 0;
 let painted = new Map();

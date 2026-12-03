@@ -98,7 +98,7 @@ private struct BasketSurface<Content: View>: View {
             .environment(\.basketStyle, style)
             .onChange(of: scheme, initial: true) { _, scheme in
                 NSApplication.shared.applicationIconImage = scheme == .dark
-                    ? FeedBasketArtwork.darkDockIcon : FeedBasketArtwork.lightDockIcon
+                    ? DrishiFeedArtwork.darkDockIcon : DrishiFeedArtwork.lightDockIcon
             }
     }
 }
@@ -197,10 +197,10 @@ struct BasketStatus: View {
 }
 
 @MainActor
-private enum FeedBasketArtwork {
-    static let wordmarkIcon = loadIcon("feedbasket-wordmark")
-    static let lightDockIcon = loadIcon("FeedBasket", extension: "icns")
-    static let darkDockIcon = loadIcon("feedbasket-dock-dark")
+private enum DrishiFeedArtwork {
+    static let wordmarkIcon = loadIcon("drishi-feed-wordmark")
+    static let lightDockIcon = loadIcon("CobaltBasket", extension: "icns")
+    static let darkDockIcon = loadIcon("drishi-feed-dock-dark")
 
     private static func loadIcon(_ name: String, extension fileExtension: String = "png") -> NSImage? {
         Bundle.main.url(forResource: name, withExtension: fileExtension)
@@ -208,19 +208,19 @@ private enum FeedBasketArtwork {
     }
 }
 
-struct FeedBasketWordmark: View {
+struct DrishiFeedWordmark: View {
     @Environment(\.basketStyle) private var style
     var compact = false
 
     var body: some View {
         HStack(spacing: compact ? BasketTokens.spacing / 2 : BasketTokens.spacing) {
-            if let icon = FeedBasketArtwork.wordmarkIcon {
+            if let icon = DrishiFeedArtwork.wordmarkIcon {
                 Image(nsImage: icon)
                     .resizable()
                     .frame(width: compact ? 22 : 25, height: compact ? 22 : 25)
                     .accessibilityHidden(true)
             }
-            Text("feedbasket")
+            Text("Drishi Feed")
                 .font(.system(size: compact ? 18 : 22, weight: .bold, design: .rounded))
                 .foregroundStyle(style.accent)
                 .tracking(-0.65)

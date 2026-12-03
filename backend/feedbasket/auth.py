@@ -154,7 +154,7 @@ def current_account(request: Request):
                 account = db.get(Account, session.account_id)
                 if account and allowed(db, account):
                     return account
-    raise HTTPException(401, "Connect your FeedBasket account")
+    raise HTTPException(401, "Connect your Drishi Feed account")
 
 
 def google(request):
@@ -210,8 +210,8 @@ async def callback(request: Request):
 
 @router.get("/auth/done")
 def done():
-    return HTMLResponse("<!doctype html><html lang=en><title>FeedBasket</title>"
-                        "<h1>Signed in to FeedBasket</h1><p>You can return to the app.</p></html>")
+    return HTMLResponse("<!doctype html><html lang=en><title>Drishi Feed</title>"
+                        "<h1>Signed in to Drishi Feed</h1><p>You can return to the app.</p></html>")
 
 
 class LoginPoll(BaseModel):

@@ -11,7 +11,7 @@ def migrate(connection):
 
 
 if context.is_offline_mode():
-    raise RuntimeError("Run FeedBasket migrations against an open database")
+    raise RuntimeError("Run Drishi Feed migrations against an open database")
 elif connection := context.config.attributes.get("connection"):
     migrate(connection)
 else:

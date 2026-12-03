@@ -1,5 +1,5 @@
 {
-  "name": "feedbasket-extraction",
+  "name": "drishi-feed-extraction",
   "private": true,
   "description": "Optional Mozilla Readability fallback",
   "dependencies": {

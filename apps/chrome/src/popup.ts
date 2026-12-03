@@ -62,7 +62,7 @@ function handleInvalidContext(error: unknown): boolean {
   if (!(error instanceof Error) || !error.message.includes("Extension context invalidated")) return false;
   window.clearInterval(buildCheck);
   button("reload-extension").hidden = true;
-  note("FeedBasket was reloaded. Reopen the popup to continue.");
+  note("Drishi Feed was reloaded. Reopen the popup to continue.");
   return true;
 }
 

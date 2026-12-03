@@ -52,7 +52,7 @@ def create_app(config: Config | None = None, *, start_worker=True, configure_log
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as error:
-                raise RuntimeError("Another FeedBasket process is using this database") from error
+                raise RuntimeError("Another Drishi Feed process is using this database") from error
             if config.backup_folder_managed and not config.backup_uses_r2:
                 Path(config.backup_folder).mkdir(mode=0o700, parents=True, exist_ok=True)
             if configure_logging:
@@ -79,7 +79,7 @@ def create_app(config: Config | None = None, *, start_worker=True, configure_log
                     engine.dispose()
                     log.info("Backend stopped")
 
-    app = FastAPI(title="FeedBasket", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Drishi Feed", version="0.1.0", lifespan=lifespan)
     app.state.config = config
     app.state.google = auth.google_client(config)
     app.state.admin_sessions = admin.AdminSessions()
@@ -120,7 +120,7 @@ def create_server_app():
 
 
 def run():
-    parser = argparse.ArgumentParser(prog="feedbasket")
+    parser = argparse.ArgumentParser()
     parser.add_argument("--reload", action="store_true", help="Restart the server when Python source changes")
     commands = parser.add_subparsers(dest="command")
     account_command = commands.add_parser("account", help="Create or manage local usernames")

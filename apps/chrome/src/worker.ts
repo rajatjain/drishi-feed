@@ -40,7 +40,7 @@ async function status(online: boolean) {
   const { queue } = await state();
   await chrome.action.setBadgeText({ text: queue.length ? String(Math.min(queue.length, 99)) : "" });
   await chrome.action.setBadgeBackgroundColor({ color: online ? "#663ea3" : "#5f6267" });
-  await chrome.action.setTitle({ title: `FeedBasket · Backend ${online ? "reachable" : "offline"}${queue.length ? ` · ${queue.length} queued` : ""}` });
+  await chrome.action.setTitle({ title: `Drishi Feed · Backend ${online ? "reachable" : "offline"}${queue.length ? ` · ${queue.length} queued` : ""}` });
 }
 
 function reportDelivery(item: QueuedAction) {

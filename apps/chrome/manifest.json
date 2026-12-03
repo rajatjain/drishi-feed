@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "FeedBasket",
+  "name": "Drishi Feed",
   "version": "0.1.0",
-  "description": "Save articles and PDF links to FeedBasket and subscribe to feeds.",
+  "description": "Save articles and PDF links to Drishi Feed and subscribe to feeds.",
   "minimum_chrome_version": "120",
   "permissions": ["activeTab", "scripting", "storage", "alarms"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
@@ -10,7 +10,7 @@
   "background": { "service_worker": "worker.js", "type": "module" },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "FeedBasket",
+    "default_title": "Drishi Feed",
     "default_icon": { "16": "assets/offline-16.png", "32": "assets/offline-32.png" }
   },
   "icons": { "16": "assets/online-16.png", "32": "assets/online-32.png", "128": "assets/online-128.png" }

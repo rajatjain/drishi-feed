@@ -1,16 +1,18 @@
-# FeedBasket
+# Drishi Feed
 
-FeedBasket is a self-hosted RSS reader and read-it-later app for articles, PDFs, and EPUB books. Save links from Chrome, then read and highlight in the native macOS app.
+Drishi Feed (formerly FeedBasket) is a self-hosted RSS reader and read-it-later app for articles, PDFs, and EPUB books. Save links from Chrome, then read and highlight in the native macOS app.
 
 ## Why Another Feed/Read-it-Later app?
 
 Most such apps are paid; or do not support both functionalities: i.e. RSS Reader and Read it Later. Moreover, they do not let the user own the data. In the age of AI, when coding has become so simple, users shouldn't be paying for using such a simple & basic functionality.
 
-FeedBasket is
+Drishi Feed is
 
 - Free and open source under the [MIT License](LICENSE).
 - Fully self-hosted.
 - You fully own the data.
+
+Drishi Feed is part of Forty Seven Apps. Existing installs keep their database, account settings, and offline library. To upgrade the unpacked Chrome extension, rebuild in the same checkout and reload the existing extension.
 
 ## Workflow demos
 
@@ -61,7 +63,7 @@ You need Python 3.12+ and `uv`.
 ```sh
 cd backend
 cp -n feedbasket.example.toml feedbasket.toml
-uv run --locked --env-file ../.env feedbasket
+uv run --locked --env-file ../.env drishi-feed
 ```
 
 The CLI creates missing folders on startup. Admin shows the backup destination and the next scheduled run. [CLI Admin](http://127.0.0.1:8787/admin)
@@ -69,20 +71,20 @@ The CLI creates missing folders on startup. Admin shows the backup destination a
 For local development, add `--reload` to restart the backend automatically when Python source files change:
 
 ```sh
-uv run --locked --env-file ../.env feedbasket --reload
+uv run --locked --env-file ../.env drishi-feed --reload
 ```
 
-Prefer pip? From `backend/`, run `pip install .` in an activated virtual environment. Export the admin variables before running `feedbasket` directly. For the optional Mozilla Readability fallback on a CLI install, run `npm ci` in `backend/` using Node.js 22.12+ LTS.
+Prefer pip? From `backend/`, run `pip install .` in an activated virtual environment. Export the admin variables before running `drishi-feed` directly. For the optional Mozilla Readability fallback on a CLI install, run `npm ci` in `backend/` using Node.js 22.12+ LTS.
 
 ### Accounts and backups
 
 - **Admin** lets you add accounts, manage feed jobs, and run SQLite backups. Automatic backups run at midnight in `Asia/Kolkata`. Sunday's snapshot is also copied to `weekly/`. Both `daily/` and `weekly/` retain their two newest snapshots. **Back Up Now** writes to `daily/` and leaves the next scheduled run in place.
 
-Set `BACKUP_PREFIX` to the relative path containing `daily/` and `weekly/`. Its default is `backups/`. When the R2 connection fields are set, FeedBasket stores backups at `s3://<bucket>/<BACKUP_PREFIX>/`. The R2 credentials need object read, write, list, and delete access to the bucket. For local storage, set `BACKUP_DESTINATION=local` and use `BACKUP_DIR` as the base folder. Local storage is also the default when the R2 connection fields are empty. A Google Drive–synced folder works as a local destination. Existing snapshots outside the new folders remain available for restore.
+Set `BACKUP_PREFIX` to the relative path containing `daily/` and `weekly/`. Its default is `backups/`. When the R2 connection fields are set, Drishi Feed stores backups at `s3://<bucket>/<BACKUP_PREFIX>/`. The R2 credentials need object read, write, list, and delete access to the bucket. For local storage, set `BACKUP_DESTINATION=local` and use `BACKUP_DIR` as the base folder. Local storage is also the default when the R2 connection fields are empty. A Google Drive–synced folder works as a local destination. Existing snapshots outside the new folders remain available for restore.
 
 To restore a snapshot, download the SQLite file first if it is stored in R2. Stop the backend, move the current database and any `-wal` and `-shm` files aside, then copy the snapshot to `DB_DIR/feedbasket.sqlite` and start the backend. The Mac app shows the backend as offline while it is stopped. After reconnecting, it reloads the restored library and its offline copies.
 
-Existing local accounts with a unique, valid display name can sign in using that name as their username. For other existing local accounts, stop the backend and run `feedbasket account --list`, then `feedbasket account USERNAME --existing-id UUID` with the same backend configuration.
+Existing local accounts with a unique, valid display name can sign in using that name as their username. For other existing local accounts, stop the backend and run `drishi-feed account --list`, then `drishi-feed account USERNAME --existing-id UUID` with the same backend configuration.
 
 ## 2. Build and load the Chrome extension
 
@@ -96,13 +98,13 @@ npm run build
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and select `apps/chrome/dist`.
-3. Open FeedBasket from the toolbar and sign in with your username.
+3. Open Drishi Feed from the toolbar and sign in with your username.
 
 The default API URL is `http://127.0.0.1:12000`. If you used the CLI, set it to `http://127.0.0.1:8787` in the popup settings. The toolbar basket is bright blue when the backend is reachable and muted blue when it is offline. The badge shows queued saves.
 
 Click **Add tags…** for recent tags, or type to search your tags or create a new one. When the page offers a feed, the popup shows **Save**, **Save + subscribe**, and **Subscribe**. Open a known RSS or Atom URL directly to subscribe to it.
 
-After you rebuild an unpacked extension with `npm run build`, open the popup and click the **Update ready** arrow beside Settings to reload it. If your installed copy predates this indicator, reload FeedBasket once from `chrome://extensions`.
+After you rebuild an unpacked extension with `npm run build`, open the popup and click the **Update ready** arrow beside Settings to reload it. If your installed copy predates this indicator, reload Drishi Feed once from `chrome://extensions`.
 
 ## 3. Build and install the Mac app
 
@@ -110,34 +112,34 @@ You need macOS 14+ and the macOS SDK with Swift 6+ from Xcode or Command Line To
 
 ```sh
 ./apps/macos/build-app.sh --install
-open "$HOME/Applications/FeedBasket.app"
+open "$HOME/Applications/Drishi Feed.app"
 ```
 
-Running the script without `--install` builds `apps/macos/dist/FeedBasket.app` for direct use.
+Running the script without `--install` builds `apps/macos/dist/Drishi Feed.app` for direct use.
 
 When a new build replaces the running copy in `~/Applications`, an up-arrow chip appears beside the sidebar logo. Click it to restart or keep reading and restart later.
 
-Use the account menu to sign in or create an account with a username. FeedBasket remembers the account for each server and reconnects automatically on launch. It keeps the server token in memory. Signing out clears the remembered account for that server.
+Use the account menu to sign in or create an account with a username. Drishi Feed remembers the account for each server and reconnects automatically on launch. It keeps the server token in memory. Signing out clears the remembered account for that server.
 
 The app defaults to port `12000`. For the CLI backend, change it to port `8787` in **Settings → Connection**. **Settings → Storage** shows how much space offline articles use and lets you clear copies by date or all at once.
 
 In **Settings → Appearance**, choose your theme and palette, then select **Classic** or **Liquid Glass** as the interface style. Liquid Glass adds translucent navigation and controls on macOS 26+, with the reading surface kept solid. Classic is the default. Reduce Transparency and Increase Contrast automatically use solid surfaces.
 
-Hover over an article row to mark it read or unread, archive it, or star it. When you leave a read article in the inbox, FeedBasket moves it to **Trash** unless it’s starred. Archive articles you want to keep and star ones you want to revisit. Choose **Restore to Inbox** to bring an article back as unread. The backend permanently removes articles and their highlights after 30 days in Trash.
+Hover over an article row to mark it read or unread, archive it, or star it. When you leave a read article in the inbox, Drishi Feed moves it to **Trash** unless it’s starred. Archive articles you want to keep and star ones you want to revisit. Choose **Restore to Inbox** to bring an article back as unread. The backend permanently removes articles and their highlights after 30 days in Trash.
 
 ## Organize subscriptions
 
 Use **+** beside **Subscriptions** in the Mac sidebar to create a category. Drag a feed onto a category to move it, or drag a category onto another to reorder them. The **…** and right-click menus also offer category actions and let you move feeds without dragging. Click a category to read its feeds together, or use **All articles** to see every subscription.
 
-The Mac **Add** sheet and Chrome popup let you choose a category when subscribing. A feed can belong to one category, and deleting a category moves its feeds to **Uncategorized**. Categories sync through your FeedBasket account and are separate from tags on saved articles and documents.
+The Mac **Add** sheet and Chrome popup let you choose a category when subscribing. A feed can belong to one category, and deleting a category moves its feeds to **Uncategorized**. Categories sync through your Drishi Feed account and are separate from tags on saved articles and documents.
 
 ## Save and read documents
 
-- **Save from macOS.** Click **+ Add** to paste a PDF or EPUB link, choose a file, or drag one into the window. FeedBasket stores the URL for a linked document and uploads local files to Cloudflare R2. Open **Documents** in the sidebar to browse your catalog by format and resume reading. PDFs and EPUBs share tags with articles and stay in the catalog until you archive or delete them. When the sidebar is hidden, **+ Add** moves to the window toolbar.
-- **Save from Chrome.** Open the FeedBasket popup on a direct document URL and choose **Save PDF link** or **Save EPUB link**. If detection is inconclusive, open the popup’s settings and select **Save as a PDF link**.
+- **Save from macOS.** Click **+ Add** to paste a PDF or EPUB link, choose a file, or drag one into the window. Drishi Feed stores the URL for a linked document and uploads local files to Cloudflare R2. Open **Documents** in the sidebar to browse your catalog by format and resume reading. PDFs and EPUBs share tags with articles and stay in the catalog until you archive or delete them. When the sidebar is hidden, **+ Add** moves to the window toolbar.
+- **Save from Chrome.** Open the Drishi Feed popup on a direct document URL and choose **Save PDF link** or **Save EPUB link**. If detection is inconclusive, open the popup’s settings and select **Save as a PDF link**.
 - **Browse with the sidebar collapsed.** Click **Subscriptions** for feed articles or **Read Later** for saved articles. Their chevrons toggle feed folders and tag shortcuts. Collapse **Library** to hide Highlights, Starred, Archive, and Trash while keeping the current list open.
 - **Read an EPUB.** Scroll continuously across chapters or select **Fit to Page** in the toolbar and turn pages with a swipe, mouse wheel, or the arrows. Use **Aa → Font** to keep the publisher’s font, use the default system font, or choose Georgia, Palatino, or Charter. **Aa** also controls size and alignment in reflowable books. The footer shows book progress and a stable location you can click to jump. Fit to Page also shows the page within the current chapter or section. Use the chapter list to jump between chapters and **⌘F** to search. Highlights, underlines, and your last reading position follow the text when the book reflows.
-- **Navigate a PDF.** Click the current page number, enter a destination, and press Return. Press **⌘F** to see the match count and move between results. Focus Mode puts page and zoom controls in a floating bar at the bottom. FeedBasket saves your reading position so you can resume from it.
+- **Navigate a PDF.** Click the current page number, enter a destination, and press Return. Press **⌘F** to see the match count and move between results. Focus Mode puts page and zoom controls in a floating bar at the bottom. Drishi Feed saves your reading position so you can resume from it.
 - **Highlight or underline.** Select text and choose **Highlight** or **Underline** beside the selection. Open **Library → Highlights** to jump back to a saved passage.
 - **Manage storage.** View separate article and document quotas in **Settings → Storage**. A saved link uses no R2 storage. To remove an upload from R2, move it to Trash and choose **Delete Permanently**.
 
@@ -149,7 +151,7 @@ To enable file uploads, set `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, 
 
 `POST /api/v1/documents/import` accepts a raw PDF or EPUB body up to 100 MiB with `filename`, an `import_id` UUID, and optional repeated `tags` query parameters. Reuse the import ID when retrying the same file. The shared document quota is 5 GB per account, separate from the article body quota. A file in Trash counts until its R2 deletion succeeds. SQLite backups include document metadata and object keys. Back up the R2 files separately to recover files after permanent deletion.
 
-The Mac EPUB reader bundles epub.js 0.3.93 and JSZip 3.10.1 with their licenses in `Sources/FeedBasket/EPUB/vendor`. Run `swift apps/macos/Tests/EPUBWorkflow.swift` from the repository root on macOS to exercise the reader with a local book.
+The Mac EPUB reader bundles epub.js 0.3.93 and JSZip 3.10.1 with their licenses in `Sources/DrishiFeed/EPUB/vendor`. Run `swift apps/macos/Tests/EPUBWorkflow.swift` from the repository root on macOS to exercise the reader with a local book.
 
 The running backend documents the reader endpoints, reading position, highlights, and permanent deletion in `/docs`.
 

@@ -88,7 +88,7 @@ struct AddSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Label("Add to FeedBasket", systemImage: "plus")
+            Label("Add to Drishi Feed", systemImage: "plus")
                 .font(.title2.weight(.semibold))
             VStack(alignment: .leading, spacing: 5) {
                 Text("Paste a link").fontWeight(.semibold)

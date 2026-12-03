@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 
 @main
-struct FeedBasket: App {
+struct DrishiFeed: App {
     @BasketState private var store: BasketStore = BasketStore()
     @BasketState private var update = InstalledAppUpdate()
 
     var body: some Scene {
-        WindowGroup("FeedBasket") {
+        WindowGroup("Drishi Feed") {
             LibraryWindow()
                 .environment(store)
                 .environment(update)

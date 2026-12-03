@@ -9,7 +9,7 @@ enum Diagnostics {
     private static let clock = ISO8601DateFormatter()
 
     static func write(_ message: String, level: String = "INFO", source: String = #fileID, line: Int = #line) {
-        let name = source.split(separator: "/").last ?? "FeedBasket"
+        let name = source.split(separator: "/").last ?? "Drishi Feed"
         let data = Data("\(clock.string(from: .now)) \(level) \(name):\(line)] \(message)\n".utf8)
         let files = FileManager.default
         do {

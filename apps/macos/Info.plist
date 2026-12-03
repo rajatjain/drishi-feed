@@ -2,24 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>FeedBasket</string>
+  <key>CFBundleDisplayName</key><string>Drishi Feed</string>
+  <key>CFBundleName</key><string>Drishi Feed</string>
   <key>CFBundleIdentifier</key><string>app.feedbasket.reader</string>
-  <key>CFBundleExecutable</key><string>FeedBasket</string>
+  <key>CFBundleExecutable</key><string>DrishiFeed</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleIconFile</key><string>FeedBasket</string>
+  <key>CFBundleIconFile</key><string>CobaltBasket</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
       <key>UTTypeIdentifier</key><string>app.feedbasket.reader.subscription</string>
-      <key>UTTypeDescription</key><string>FeedBasket subscription</string>
+      <key>UTTypeDescription</key><string>Drishi Feed subscription</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>app.feedbasket.reader.feed-category</string>
-      <key>UTTypeDescription</key><string>FeedBasket category</string>
+      <key>UTTypeDescription</key><string>Drishi Feed category</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict>
   </array>

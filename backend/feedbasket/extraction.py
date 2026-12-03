@@ -115,7 +115,7 @@ def fetch(url, *, resolve_address=public_address, preview=False):
             try:
                 resource = urlunsplit(("", "", parts.path, parts.query, ""))
                 connection.request("GET", resource, headers={
-                    "User-Agent": "FeedBasket/0.1",
+                    "User-Agent": "DrishiFeed/0.1",
                     "Accept": "text/html, application/rss+xml, application/atom+xml, application/xml, text/xml, application/pdf, application/epub+zip, */*;q=0.1",
                     "Accept-Encoding": "identity",
                 })

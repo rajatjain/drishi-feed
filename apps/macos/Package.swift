@@ -2,8 +2,8 @@
 import PackageDescription
 
 let package = Package(
-    name: "FeedBasket",
+    name: "DrishiFeed",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "FeedBasket", targets: ["FeedBasket"])],
-    targets: [.executableTarget(name: "FeedBasket", resources: [.copy("EPUB")])]
+    products: [.executable(name: "DrishiFeed", targets: ["DrishiFeed"])],
+    targets: [.executableTarget(name: "DrishiFeed", resources: [.copy("EPUB")])]
 )

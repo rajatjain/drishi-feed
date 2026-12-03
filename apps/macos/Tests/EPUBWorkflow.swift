@@ -6,7 +6,7 @@ import WebKit
     // An optional app bundle path exercises the installed resources.
     let shell = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first.map {
         $0 + "/Contents/Resources/EPUB/reader.html"
-    } ?? "apps/macos/Sources/FeedBasket/EPUB/reader.html").standardizedFileURL
+    } ?? "apps/macos/Sources/DrishiFeed/EPUB/reader.html").standardizedFileURL
     let fixture = URL(fileURLWithPath: "backend/tests/data/river-guide.epub")
     let window = NSWindow(contentRect: CGRect(x: 20, y: 20, width: 720, height: 500),
                           styleMask: [.titled], backing: .buffered, defer: false)

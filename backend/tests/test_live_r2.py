@@ -49,7 +49,7 @@ def test_live_pdf_upload_download_and_delete(backend_config, start_backend, acco
         engine = app.state.engine
         try:
             response = client.post("/api/v1/pdfs/import", params={
-                "import_id": import_id, "filename": "FeedBasket smoke test.pdf", "tags": ["smoke-test"],
+                "import_id": import_id, "filename": "Drishi Feed smoke test.pdf", "tags": ["smoke-test"],
             }, content=data, headers={"Content-Type": "application/pdf"})
             assert response.status_code == 201, response.text
             item = response.json()

@@ -57,7 +57,7 @@ private struct BasketAppearancePreview: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                FeedBasketWordmark(compact: true)
+                DrishiFeedWordmark(compact: true)
                 Label("All articles", systemImage: "bookmark")
                 Label("Documents", systemImage: "doc.richtext")
                 Label("Starred", systemImage: "star")

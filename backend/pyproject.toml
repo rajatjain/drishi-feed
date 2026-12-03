@@ -33,6 +33,7 @@ dev = [
 ]
 
 [project.scripts]
+drishi-feed = "feedbasket.main:run"
 feedbasket = "feedbasket.main:run"
 
 [tool.setuptools]

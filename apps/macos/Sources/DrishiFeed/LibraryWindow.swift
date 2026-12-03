@@ -634,7 +634,7 @@ struct LibraryWindow: View {
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
             HStack(spacing: BasketTokens.spacing / 2) {
-                FeedBasketWordmark(compact: update.isReady)
+                DrishiFeedWordmark(compact: update.isReady)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if update.isReady {
                     AppUpdateChip(restart: restart)

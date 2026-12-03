@@ -6,7 +6,7 @@ import SwiftUI
 final class InstalledAppUpdate {
     private static let buildIDKey = "FeedBasketBuildID"
     private let installURL = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Applications/FeedBasket.app", directoryHint: .isDirectory)
+        .appending(path: "Applications/Drishi Feed.app", directoryHint: .isDirectory)
     private let runningBuildID = Bundle.main.object(forInfoDictionaryKey: buildIDKey) as? String
     private let bundleID = Bundle.main.bundleIdentifier
     private var resume = RestartHandoff.take(arguments: ProcessInfo.processInfo.arguments)
@@ -90,7 +90,7 @@ struct AppUpdateChip: View {
         .help("Update ready")
         .popover(isPresented: $showingActions, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: BasketTokens.spacing) {
-                Text(restartFailed ? "Couldn’t restart FeedBasket. Try again." : "Restart to use the new build.")
+                Text(restartFailed ? "Couldn’t restart Drishi Feed. Try again." : "Restart to use the new build.")
                 HStack {
                     Button("Later") { showingActions = false }
                         .buttonStyle(BasketButton())

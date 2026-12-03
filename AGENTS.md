@@ -1,4 +1,4 @@
-# FeedBasket development guide
+# Drishi Feed development guide
 
 ## Code organization
 

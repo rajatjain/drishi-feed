@@ -21,23 +21,23 @@ if [ -f .signing-identity ]; then
 fi
 
 swift build -c release
-binary="$(swift build -c release --show-bin-path)/FeedBasket"
-app="$PWD/dist/FeedBasket.app"
+binary="$(swift build -c release --show-bin-path)/DrishiFeed"
+app="$PWD/dist/Drishi Feed.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$binary" "$app/Contents/MacOS/FeedBasket"
+cp "$binary" "$app/Contents/MacOS/DrishiFeed"
 cp Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :FeedBasketBuildID string $(/usr/bin/uuidgen)" "$app/Contents/Info.plist"
-cp FeedBasket.icns "$app/Contents/Resources/FeedBasket.icns"
-cp -R Sources/FeedBasket/EPUB "$app/Contents/Resources/"
-cp ../design/icons/feedbasket-dock-dark.png "$app/Contents/Resources/"
-cp ../chrome/assets/online-128.png "$app/Contents/Resources/feedbasket-wordmark.png"
+cp CobaltBasket.icns "$app/Contents/Resources/CobaltBasket.icns"
+cp -R Sources/DrishiFeed/EPUB "$app/Contents/Resources/"
+cp ../design/icons/drishi-feed-dock-dark.png "$app/Contents/Resources/"
+cp ../chrome/assets/online-128.png "$app/Contents/Resources/drishi-feed-wordmark.png"
 codesign --force --sign "$signing_identity" "$app"
 # Finder displays the bundle directory's modification time.
 touch "$app"
 
 if [ -n "$install_dir" ]; then
     mkdir -p "$install_dir"
-    installed="$install_dir/FeedBasket.app"
+    installed="$install_dir/Drishi Feed.app"
     if [ -e "$installed" ] || [ -L "$installed" ]; then
         if [ -L "$installed" ] || [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
                 "$installed/Contents/Info.plist" 2>/dev/null)" != "app.feedbasket.reader" ]; then
@@ -46,7 +46,7 @@ if [ -n "$install_dir" ]; then
         fi
     fi
 
-    staging="$(mktemp -d "$install_dir/.FeedBasket.XXXXXX")"
+    staging="$(mktemp -d "$install_dir/.Drishi Feed.XXXXXX")"
     previous="$staging/previous.app"
     cleanup_install() {
         if [ -d "$previous" ] && [ ! -e "$installed" ]; then
@@ -59,11 +59,11 @@ if [ -n "$install_dir" ]; then
     }
     trap cleanup_install EXIT
     trap 'exit 1' HUP INT TERM
-    ditto "$app" "$staging/FeedBasket.app"
+    ditto "$app" "$staging/Drishi Feed.app"
     if [ -d "$installed" ]; then
         mv "$installed" "$previous"
     fi
-    mv "$staging/FeedBasket.app" "$installed"
+    mv "$staging/Drishi Feed.app" "$installed"
     touch "$installed"
     printf '%s\n' "$installed"
 else

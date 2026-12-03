@@ -52,7 +52,7 @@ const paletteJS = [
 const outputs = [
   ["../chrome/src/palettes.ts", paletteJS],
   ["../chrome/tokens.css", css],
-  ["../macos/Sources/FeedBasket/Tokens.swift", swift],
+  ["../macos/Sources/DrishiFeed/Tokens.swift", swift],
 ];
 for (const [path, contents] of outputs) {
   const url = new URL(path, here);
