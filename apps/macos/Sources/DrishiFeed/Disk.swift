@@ -24,7 +24,7 @@ struct Disk {
         let scope = SHA256.hash(data: Data((origin + "\n" + account).utf8))
             .map { String(format: "%02x", $0) }.joined()
         directory = URL.applicationSupportDirectory
-            .appending(path: "FeedBasket", directoryHint: .isDirectory)
+            .appending(path: StorageMigration.folderName, directoryHint: .isDirectory)
             .appending(path: scope, directoryHint: .isDirectory)
     }
 

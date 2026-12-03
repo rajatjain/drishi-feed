@@ -39,8 +39,8 @@ if [ -n "$install_dir" ]; then
     mkdir -p "$install_dir"
     installed="$install_dir/Drishi Feed.app"
     if [ -e "$installed" ] || [ -L "$installed" ]; then
-        if [ -L "$installed" ] || [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
-                "$installed/Contents/Info.plist" 2>/dev/null)" != "app.feedbasket.reader" ]; then
+        installed_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$installed/Contents/Info.plist" 2>/dev/null || true)
+        if [ -L "$installed" ] || { [ "$installed_id" != "app.drishi.feed" ] && [ "$installed_id" != "app.feedbasket.reader" ]; }; then
             printf 'Cannot replace the existing item at %s\n' "$installed" >&2
             exit 1
         fi

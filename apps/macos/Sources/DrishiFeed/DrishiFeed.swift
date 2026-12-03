@@ -3,8 +3,24 @@ import SwiftUI
 
 @main
 struct DrishiFeed: App {
-    @BasketState private var store: BasketStore = BasketStore()
+    @BasketState private var store: BasketStore
     @BasketState private var update = InstalledAppUpdate()
+
+    init() {
+        do {
+            guard NSRunningApplication.runningApplications(withBundleIdentifier: StorageMigration.previousID).isEmpty else {
+                throw StorageMigration.MigrationError("Quit the earlier FeedBasket or Drishi Feed app before opening this version.")
+            }
+            try StorageMigration.migrateLibrary(in: .applicationSupportDirectory)
+            if Bundle.main.bundleIdentifier == StorageMigration.preferencesID {
+                try StorageMigration.migratePreferences(.standard, from: StorageMigration.previousID, to: StorageMigration.preferencesID)
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+            exit(EXIT_FAILURE)
+        }
+        _store = BasketState(wrappedValue: BasketStore())
+    }
 
     var body: some Scene {
         WindowGroup("Drishi Feed") {

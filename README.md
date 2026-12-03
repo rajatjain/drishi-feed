@@ -12,7 +12,7 @@ Drishi Feed is
 - Fully self-hosted.
 - You fully own the data.
 
-Drishi Feed is part of Forty Seven Apps. Existing installs keep their database, account settings, and offline library. To upgrade the unpacked Chrome extension, rebuild in the same checkout and reload the existing extension.
+Drishi Feed is part of Forty Seven Apps. On first launch, the Mac app moves its account libraries to `~/Library/Application Support/Drishi Feed` and transfers preferences to `app.drishi.feed`. Quit the earlier app before upgrading. The backend continues to use its configured database and backup locations. To upgrade the unpacked Chrome extension, rebuild in the same checkout and reload the existing extension.
 
 ## Workflow demos
 
