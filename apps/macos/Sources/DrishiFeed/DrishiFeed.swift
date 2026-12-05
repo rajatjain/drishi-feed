@@ -30,7 +30,7 @@ struct DrishiFeed: App {
                 .environment(store)
                 .environment(update)
                 .modifier(BasketAppearance())
-                .frame(minWidth: 820, minHeight: 480)
+                .frame(minHeight: 480)
                 .task(id: store.sessionRevision) { [revision = store.sessionRevision] in
                     await store.watchSavedUpdates(revision: revision)
                 }
@@ -46,8 +46,9 @@ struct DrishiFeed: App {
                     }
                 }
         }
+        .windowResizability(.contentMinSize)
         .defaultSize(width: 1120, height: 700)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .windowStyle(.hiddenTitleBar)
         .commands { ArticleCommands() }
 
         Window("Keyboard Shortcuts", id: "keyboard-shortcuts") {

@@ -42,7 +42,6 @@ struct PDFReader: View {
             Divider()
             readerContent
         }
-        .background(style.color(style.readingSurface))
         .task(id: LoadKey(retry: retry, pending: article.pdf?.deletion_pending, online: article.pdf?.source != "link" && store.canUseAPI)) {
             await load()
         }
@@ -147,7 +146,7 @@ struct PDFReader: View {
         }
         .padding(.horizontal, BasketTokens.spacing)
         .padding(.vertical, 3)
-        .basketChrome(.toolbar)
+        .libraryToolbarBackground()
     }
 
     private var identityRow: some View {

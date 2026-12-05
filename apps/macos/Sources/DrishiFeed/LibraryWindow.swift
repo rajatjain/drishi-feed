@@ -42,7 +42,7 @@ struct LibraryWindow: View {
     @BasketState private var shelf: Shelf? = .rss
     @BasketState private var selection: Set<String> = []
     @BasketState private var scrollTarget: String? = nil
-    @BasketState private var columns: NavigationSplitViewVisibility = NavigationSplitViewVisibility.all
+    @SceneStorage("librarySidebarCollapsed") private var sidebarCollapsed = false
     @BasketState private var readerFocused = false
     @AppStorage("sidebarSubscriptionsExpanded") private var showSubscriptions = true
     @BasketState private var creatingFeedCategory = false
@@ -197,23 +197,29 @@ struct LibraryWindow: View {
         return ZStack {
             if readerFocused, let article {
                 reader(article, highlight: highlight)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
+                        if update.isReady { AppUpdateChip(restart: restart).padding(.trailing, BasketTokens.spacing) }
+                    }
+                    .frame(minWidth: 820, maxWidth: .infinity, maxHeight: .infinity)
                     .background(style.color(style.readingSurface).ignoresSafeArea())
                     .modifier(BasketToastOverlay(location: .reader))
             } else {
-                NavigationSplitView(columnVisibility: $columns) {
-                    sidebar.navigationSplitViewColumnWidth(min: 155, ideal: 182, max: 250)
-                } content: {
+                LibrarySplitLayout(collapsed: sidebarCollapsed) {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: LibraryWindowChrome.headerHeight)
+                        if sidebarCollapsed { sidebarRail } else { sidebar }
+                    }
+                } articles: {
                     Group {
                         if current == .highlights {
                             HighlightsShelf(selection: $highlightSelection, filters: $highlightFilters,
-                                            restartListTarget: $restartListTarget, listPosition: listPosition)
+                                            restartListTarget: $restartListTarget, listPosition: listPosition,
+                                            headerLeadingInset: listHeaderInset)
                         } else {
                             articleList(articles, selectedArticles: selectedArticles, types: types)
                         }
                     }
-                        .navigationSplitViewColumnWidth(min: 230, ideal: 285, max: 380)
-                } detail: {
+                } reader: {
                     Group {
                         if let article {
                             reader(article, highlight: highlight)
@@ -233,11 +239,19 @@ struct LibraryWindow: View {
                                         icon: current == .highlights ? "highlighter" : "doc.text")
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(style.color(style.readingSurface).ignoresSafeArea())
                     .modifier(BasketToastOverlay(location: .reader))
                 }
-                .navigationSplitViewStyle(.balanced)
+                .environment(\.libraryHasWindowToolbar, true)
+                .background(alignment: .top) {
+                    Color.clear
+                        .frame(height: LibraryWindowChrome.headerHeight)
+                        .basketChrome(.toolbar, fallback: style.color(style.palette.sidebar))
+                }
+                .background(style.color(style.readingSurface))
+                .overlay(alignment: .topLeading) {
+                    sidebarToggle
+                }
+                .ignoresSafeArea(.container, edges: .top)
             }
         }
         .allowsHitTesting(openedImage == nil)
@@ -258,17 +272,6 @@ struct LibraryWindow: View {
         .focusedSceneValue(\.selectedArticleActions, article.map { article in
             SelectedArticleActions(article: article, perform: { if openedImage == nil { perform($0, on: article) } })
         })
-        .toolbar {
-            if readerFocused || columns == .doubleColumn || columns == .detailOnly {
-                if #available(macOS 26, *) {
-                    ToolbarItem(placement: .primaryAction) { hiddenSidebarActions }
-                        .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .primaryAction) { hiddenSidebarActions }
-                }
-            }
-        }
-        .toolbarBackground(.hidden, for: .windowToolbar)
         .dropDestination(for: URL.self) { urls, _ in
             guard openedImage == nil, addRequest == nil, let file = urls.first, file.isFileURL else { return false }
             addRequest = AddRequest(file: file)
@@ -358,11 +361,25 @@ struct LibraryWindow: View {
         addRequest = AddRequest()
     }
 
-    private var hiddenSidebarActions: some View {
-        HStack(spacing: BasketTokens.spacing / 2) {
-            if update.isReady { AppUpdateChip(restart: restart) }
-            if !readerFocused { LibraryAddButton(action: showAdd) }
+    private var listHeaderInset: CGFloat {
+        sidebarCollapsed ? LibraryWindowChrome.controlsWidth - LibraryWindowChrome.railWidth : 0
+    }
+
+    private var sidebarToggle: some View {
+        let title = sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+        return Button {
+            sidebarCollapsed.toggle()
+        } label: {
+            Label(title, systemImage: "sidebar.left")
+                .labelStyle(.iconOnly)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .keyboardShortcut("s", modifiers: [.control, .command])
+        .help(title)
+        .padding(.leading, LibraryWindowChrome.controlsWidth - 32)
+        .frame(width: LibraryWindowChrome.controlsWidth, height: LibraryWindowChrome.headerHeight)
     }
 
     private func openSavedItem(_ article: Article) {
@@ -395,7 +412,7 @@ struct LibraryWindow: View {
             shelf: current, selection: selection, highlightID: highlightSelection,
             listTopID: readerFocused ? focusedListTopID : listPosition.topID,
             readStatus: readFilter, documentType: documentType, source: source, highlights: highlightFilters, listLimit: limit,
-            columns: columns == .detailOnly ? .detail : columns == .doubleColumn ? .double : .all,
+            columns: sidebarCollapsed ? .double : .all,
             readerFocused: readerFocused, showSubscriptions: showSubscriptions, showSaved: showSaved
         )
         if let capture, capture.id == selectedID { snapshot.reader = await capture.position() }
@@ -424,11 +441,7 @@ struct LibraryWindow: View {
         readFilters[snapshot.shelf] = snapshot.readStatus
         showSubscriptions = snapshot.showSubscriptions
         showSaved = snapshot.showSaved
-        columns = switch snapshot.columns {
-        case .all: .all
-        case .double: .doubleColumn
-        case .detail: .detailOnly
-        }
+        sidebarCollapsed = snapshot.columns != .all
         highlightFilters = snapshot.highlights
         let documents = documentShelf
         let types = Set(documents.map(\.typeLabel))
@@ -624,10 +637,9 @@ struct LibraryWindow: View {
                 .accessibilityValue(showLibrary ? "Expanded" : "Collapsed")
             }
             if showLibrary {
-                sidebarDestination("Highlights", systemImage: "highlighter", destination: .highlights)
-                sidebarDestination("Starred", systemImage: "star", destination: .starred)
-                sidebarDestination("Archive", systemImage: "archivebox", destination: .archive)
-                sidebarDestination("Trash", systemImage: "trash", destination: .trash)
+                ForEach(LibrarySidebarSection.libraryShelves, id: \.self) { destination in
+                    sidebarDestination(destination.label, systemImage: destination.libraryIcon, destination: destination)
+                }
             }
         }
         .listStyle(.sidebar)
@@ -650,6 +662,51 @@ struct LibraryWindow: View {
             }
         }
         .basketChrome(.sidebar, fallback: style.color(style.palette.sidebar))
+    }
+
+    private var sidebarRail: some View {
+        VStack(spacing: 2) {
+            DrishiFeedWordmark(iconOnly: true)
+                .frame(height: 34)
+            if update.isReady { AppUpdateChip(restart: restart) }
+            Divider()
+            ForEach(LibrarySidebarSection.allCases, id: \.self) { section in
+                if let destination = section.destination {
+                    Button { shelf = destination } label: { railLabel(section) }
+                        .buttonStyle(.plain)
+                        .help(section.rawValue)
+                } else {
+                    Menu {
+                        ForEach(LibrarySidebarSection.libraryShelves, id: \.self) { destination in
+                            Button(destination.label, systemImage: destination.libraryIcon) { shelf = destination }
+                        }
+                    } label: { railLabel(section) }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(section.rawValue)
+                }
+            }
+            Spacer(minLength: 4)
+            LibraryAddButton(iconOnly: true, action: showAdd)
+                .padding(.vertical, 4)
+            sidebarFooter
+        }
+        .frame(width: LibraryWindowChrome.railWidth)
+        .background(style.color(style.palette.sidebar))
+    }
+
+    private func railLabel(_ section: LibrarySidebarSection) -> some View {
+        let selected = section == LibrarySidebarSection(shelf: current)
+        return Label(section.rawValue, systemImage: section.icon)
+            .labelStyle(.iconOnly)
+            .font(.system(size: 15))
+            .foregroundStyle(selected ? style.selectionText : style.accent)
+            .frame(width: 24, height: 24)
+            .background(selected ? style.selection : .clear, in: .rect(cornerRadius: BasketTokens.radius))
+            .frame(width: 26, height: 28)
+            .contentShape(Rectangle())
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var savedShelvesWithUnreadArticles: Set<Shelf> {
@@ -740,31 +797,37 @@ struct LibraryWindow: View {
     }
 
     private var sidebarFooter: some View {
+        let slotWidth: CGFloat = sidebarCollapsed ? LibraryWindowChrome.railWidth : 28
         let status = BasketStatus(online: store.reachable)
         let nextTheme: BasketTheme = style.scheme == .dark ? .light : .dark
         let themeAction = nextTheme == .light ? "Switch to Light Mode" : "Switch to Dark Mode"
         return VStack(spacing: 0) {
             Rectangle().fill(style.color(BasketTokens.line)).frame(height: 1).accessibilityHidden(true)
-            HStack(spacing: 6) {
+            let layout = sidebarCollapsed ? AnyLayout(VStackLayout(spacing: 1)) : AnyLayout(HStackLayout(spacing: 6))
+            layout {
                 Button {
                     theme = nextTheme
                 } label: {
                     Label(themeAction, systemImage: nextTheme == .light ? "sun.max" : "moon")
                         .labelStyle(.iconOnly)
-                        .frame(width: 28, height: 28)
+                        .frame(width: slotWidth, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(themeAction)
 
-                if usesGlass { Spacer(minLength: 0) }
-                profileMenu
-                if usesGlass { Spacer(minLength: 0) }
+                if usesGlass && !sidebarCollapsed { Spacer(minLength: 0) }
+                if sidebarCollapsed {
+                    profileMenu.menuStyle(.button).buttonStyle(.plain)
+                } else {
+                    profileMenu.menuStyle(.borderlessButton)
+                }
+                if usesGlass && !sidebarCollapsed { Spacer(minLength: 0) }
                 Button {
                     showingServerStatus.toggle()
                 } label: {
                     status.dot
-                        .frame(width: 28, height: 28)
+                        .frame(width: slotWidth, height: 28)
                         .contentShape(Rectangle())
                         .overlay(alignment: .topTrailing) {
                             if store.syncIssue != nil || !store.library.pending.isEmpty {
@@ -777,7 +840,7 @@ struct LibraryWindow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(syncStatusLabel(status.title))
                 .help(syncStatusLabel(status.title))
-                .popover(isPresented: $showingServerStatus, arrowEdge: .bottom) {
+                .popover(isPresented: $showingServerStatus, arrowEdge: sidebarCollapsed ? .trailing : .bottom) {
                     VStack(alignment: .leading, spacing: BasketTokens.spacing) {
                         status
                         if !store.library.pending.isEmpty {
@@ -794,22 +857,21 @@ struct LibraryWindow: View {
                     .frame(maxWidth: 280, alignment: .leading)
                 }
 
-                if usesGlass { Spacer(minLength: 0) }
+                if usesGlass && !sidebarCollapsed { Spacer(minLength: 0) }
                 SettingsLink {
                     Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                        .frame(width: 28, height: 28)
+                        .frame(width: slotWidth, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Settings")
             }
-            .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.horizontal, BasketTokens.spacing)
+            .frame(maxWidth: .infinity, alignment: sidebarCollapsed ? .center : .trailing)
+            .padding(.horizontal, sidebarCollapsed ? 0 : BasketTokens.spacing)
             .padding(.vertical, 5)
         }
-        .background { if !usesGlass { Rectangle().fill(.bar) } }
+        .foregroundStyle(sidebarCollapsed ? style.accent : style.color(BasketTokens.text))
     }
 
     private func syncStatusLabel(_ title: String) -> String {
@@ -850,7 +912,7 @@ struct LibraryWindow: View {
     private func articleList(_ articles: [Article], selectedArticles: [Article], types: Set<String>) -> some View {
         let filterRead = offersReadFilter(types)
         return VStack(alignment: .leading, spacing: 0) {
-            LibraryPaneHeader(horizontalInset: BasketTokens.spacing * 1.4) {
+            LibraryPaneHeader(horizontalInset: BasketTokens.spacing * 1.4, leadingInset: listHeaderInset) {
                 HStack {
                     Text(currentFeed?.title ?? currentCategoryName ?? current.label)
                         .font(.headline)
@@ -953,7 +1015,6 @@ struct LibraryWindow: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(style.color(style.readingSurface).ignoresSafeArea())
         .modifier(BasketToastOverlay(location: .articleList))
     }
 
@@ -1019,6 +1080,14 @@ struct LibraryWindow: View {
         }
     }
 
+    @ViewBuilder private var profileArtwork: some View {
+        if let picture = store.profile?.picture, let url = URL(string: picture), url.scheme == "https", store.reachable {
+            AsyncImage(url: url) { image in image.resizable().scaledToFill() }
+                placeholder: { Image(systemName: "person.crop.circle") }
+                .frame(width: 22, height: 22).clipShape(Circle())
+        } else { Image(systemName: "person.crop.circle") }
+    }
+
     private var profileMenu: some View {
         Menu {
             if let profile = store.profile {
@@ -1030,15 +1099,9 @@ struct LibraryWindow: View {
                 Button("Sign in…") { showingSignIn = true }.disabled(!store.reachable)
             }
         } label: {
-            Group {
-                if let picture = store.profile?.picture, let url = URL(string: picture), url.scheme == "https", store.reachable {
-                    AsyncImage(url: url) { image in image.resizable().scaledToFill() }
-                        placeholder: { Image(systemName: "person.crop.circle") }
-                        .frame(width: 22, height: 22).clipShape(Circle())
-                } else { Image(systemName: "person.crop.circle") }
-            }
-            .frame(width: 28, height: 28)
-            .contentShape(Rectangle())
+            profileArtwork
+                .frame(width: sidebarCollapsed ? LibraryWindowChrome.railWidth : 28, height: 28)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("Account")
         .help("Account")

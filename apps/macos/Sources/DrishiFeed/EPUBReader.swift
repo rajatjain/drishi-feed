@@ -44,7 +44,7 @@ struct EPUBReader: View {
                 HStack { heading; Spacer(); navigation; Spacer(); actions }
                 VStack(spacing: 2) { HStack { heading; Spacer(); actions }; navigation }
             }
-            .padding(.horizontal, BasketTokens.spacing).padding(.vertical, 3).basketChrome(.toolbar)
+            .padding(.horizontal, BasketTokens.spacing).padding(.vertical, 3).libraryToolbarBackground()
             Divider()
             if article.fileMetadata?.deletion_pending == true {
                 BasketEmpty(title: "Deleting document…", icon: "trash")
@@ -65,7 +65,6 @@ struct EPUBReader: View {
             }
             if let error = reader.actionError { Text(error).foregroundStyle(.red).padding(4) }
         }
-        .background(style.color(style.readingSurface))
         .task(id: reader.shellReady) { if reader.shellReady { await open() } }
         .onAppear { font = EPUBAppearance.supportedFont(font) }
         .onDisappear { reader.flushPosition() }

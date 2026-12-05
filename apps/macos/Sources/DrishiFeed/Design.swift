@@ -211,22 +211,31 @@ private enum DrishiFeedArtwork {
 struct DrishiFeedWordmark: View {
     @Environment(\.basketStyle) private var style
     var compact = false
+    var iconOnly = false
+
+    private var iconSize: CGFloat {
+        if iconOnly { return 20 }
+        return compact ? 22 : 25
+    }
 
     var body: some View {
         HStack(spacing: compact ? BasketTokens.spacing / 2 : BasketTokens.spacing) {
             if let icon = DrishiFeedArtwork.wordmarkIcon {
                 Image(nsImage: icon)
                     .resizable()
-                    .frame(width: compact ? 22 : 25, height: compact ? 22 : 25)
-                    .accessibilityHidden(true)
+                    .frame(width: iconSize, height: iconSize)
+                    .accessibilityLabel("Drishi Feed")
+                    .accessibilityHidden(!iconOnly)
             }
-            Text("Drishi Feed")
-                .font(.system(size: compact ? 18 : 22, weight: .bold, design: .rounded))
-                .foregroundStyle(style.accent)
-                .tracking(-0.65)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .accessibilityAddTraits(.isHeader)
+            if !iconOnly {
+                Text("Drishi Feed")
+                    .font(.system(size: compact ? 18 : 22, weight: .bold, design: .rounded))
+                    .foregroundStyle(style.accent)
+                    .tracking(-0.65)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+            }
         }
     }
 }

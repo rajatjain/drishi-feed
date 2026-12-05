@@ -20,7 +20,16 @@ private struct BasketInterfaceStyleKey: EnvironmentKey {
     static let defaultValue = BasketInterfaceStyle.classic
 }
 
+private struct LibraryHasWindowToolbarKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var libraryHasWindowToolbar: Bool {
+        get { self[LibraryHasWindowToolbarKey.self] }
+        set { self[LibraryHasWindowToolbarKey.self] = newValue }
+    }
+
     var usesBasketGlass: Bool {
         basketInterfaceStyle.usesGlass(reduceTransparency: accessibilityReduceTransparency,
                                        increasedContrast: colorSchemeContrast == .increased)
@@ -64,5 +73,25 @@ struct BasketChrome: ViewModifier {
 extension View {
     func basketChrome(_ role: BasketChrome.Role, fallback: Color = .clear, radius: CGFloat = 0) -> some View {
         modifier(BasketChrome(role: role, fallback: fallback, radius: radius))
+    }
+}
+
+/// Split panes share the window's toolbar surface. Focus mode draws its own.
+private struct LibraryToolbarBackground: ViewModifier {
+    @Environment(\.libraryHasWindowToolbar) private var shared
+    @Environment(\.basketStyle) private var style
+
+    func body(content: Content) -> some View {
+        if shared {
+            content
+        } else {
+            content.basketChrome(.toolbar, fallback: style.color(style.palette.sidebar))
+        }
+    }
+}
+
+extension View {
+    func libraryToolbarBackground() -> some View {
+        modifier(LibraryToolbarBackground())
     }
 }

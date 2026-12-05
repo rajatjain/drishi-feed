@@ -4,26 +4,30 @@ import UniformTypeIdentifiers
 
 struct LibraryAddButton: View {
     @Environment(\.basketStyle) private var style
+    var iconOnly = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: BasketTokens.spacing * 0.8) {
                 Image(systemName: "plus").font(.system(size: BasketTokens.labelSize, weight: .medium))
-                Text("Add").font(.system(size: BasketTokens.bodySize, weight: .semibold))
+                if !iconOnly { Text("Add").font(.system(size: BasketTokens.bodySize, weight: .semibold)) }
             }
             .foregroundStyle(style.accent)
-            .padding(.horizontal, BasketTokens.spacing)
-            .frame(height: 26)
+            .padding(.horizontal, iconOnly ? 0 : BasketTokens.spacing)
+            .frame(minWidth: iconOnly ? LibraryWindowChrome.railWidth : nil, minHeight: iconOnly ? 28 : 26)
             .overlay {
-                RoundedRectangle(cornerRadius: BasketTokens.radius)
-                    .strokeBorder(style.accent.opacity(0.38), lineWidth: 1)
+                if !iconOnly {
+                    RoundedRectangle(cornerRadius: BasketTokens.radius)
+                        .strokeBorder(style.accent.opacity(0.38), lineWidth: 1)
+                }
             }
             .contentShape(.rect(cornerRadius: BasketTokens.radius))
         }
         .buttonStyle(.plain)
         .buttonBorderShape(.roundedRectangle(radius: BasketTokens.radius))
         .fixedSize()
+        .accessibilityLabel("Add")
         .help("Add a feed, article, PDF or EPUB")
     }
 }

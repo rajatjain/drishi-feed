@@ -3,6 +3,7 @@ import SwiftUI
 
 struct LibraryPaneHeader<Content: View>: View {
     let horizontalInset: CGFloat
+    var leadingInset: CGFloat = 0
     var expandsForContent = false
     @ViewBuilder let content: () -> Content
 
@@ -10,8 +11,10 @@ struct LibraryPaneHeader<Content: View>: View {
         VStack(spacing: 0) {
             content()
                 .padding(.horizontal, horizontalInset)
-                .frame(minHeight: 32, maxHeight: expandsForContent ? nil : 32)
-                .basketChrome(.toolbar)
+                .padding(.leading, leadingInset)
+                .frame(minHeight: LibraryWindowChrome.headerHeight,
+                       maxHeight: expandsForContent ? nil : LibraryWindowChrome.headerHeight)
+                .libraryToolbarBackground()
                 .zIndex(1)
             Divider()
         }

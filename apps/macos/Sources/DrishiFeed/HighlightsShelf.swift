@@ -7,6 +7,7 @@ struct HighlightsShelf: View {
     @Binding var filters: RestartSnapshot.HighlightFilters
     @Binding var restartListTarget: String?
     let listPosition: RestartListPosition
+    let headerLeadingInset: CGFloat
 
     private struct Entry: Identifiable {
         let highlight: Highlight
@@ -49,6 +50,7 @@ struct HighlightsShelf: View {
                         ]))
                     }
                 }
+                .padding(.leading, headerLeadingInset)
                 Picker("Order", selection: $filters.grouping) {
                     Text("Recent").tag("Recent")
                     Text("By document").tag("By document")
@@ -98,7 +100,6 @@ struct HighlightsShelf: View {
         }
         .onChange(of: tags, initial: true) { if !tags.contains(filters.tag) { filters.tag = "All tags" } }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(style.color(style.readingSurface))
     }
 
     private func row(_ entry: Entry) -> some View {
