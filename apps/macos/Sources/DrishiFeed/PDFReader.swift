@@ -146,6 +146,7 @@ struct PDFReader: View {
         }
         .padding(.horizontal, BasketTokens.spacing)
         .padding(.vertical, 3)
+        .frame(minHeight: LibraryWindowChrome.headerHeight)
         .libraryToolbarBackground()
     }
 

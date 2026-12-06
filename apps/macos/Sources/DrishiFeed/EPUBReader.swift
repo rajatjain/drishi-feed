@@ -44,7 +44,9 @@ struct EPUBReader: View {
                 HStack { heading; Spacer(); navigation; Spacer(); actions }
                 VStack(spacing: 2) { HStack { heading; Spacer(); actions }; navigation }
             }
-            .padding(.horizontal, BasketTokens.spacing).padding(.vertical, 3).libraryToolbarBackground()
+            .padding(.horizontal, BasketTokens.spacing).padding(.vertical, 3)
+            .frame(minHeight: LibraryWindowChrome.headerHeight)
+            .libraryToolbarBackground()
             Divider()
             if article.fileMetadata?.deletion_pending == true {
                 BasketEmpty(title: "Deleting document…", icon: "trash")

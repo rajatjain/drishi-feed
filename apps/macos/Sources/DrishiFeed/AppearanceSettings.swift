@@ -76,7 +76,7 @@ private struct BasketAppearancePreview: View {
                     Image(systemName: "archivebox")
                     Image(systemName: "tag")
                 }
-                .padding(.horizontal, 12).frame(height: 32)
+                .padding(.horizontal, 12).frame(height: LibraryWindowChrome.headerHeight)
                 .basketChrome(.toolbar, fallback: style.color(style.readingSurface))
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {

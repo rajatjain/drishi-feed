@@ -2,7 +2,7 @@ import SwiftUI
 
 enum LibraryWindowChrome {
     static let railWidth: CGFloat = 40
-    static let headerHeight: CGFloat = 32
+    static let headerHeight: CGFloat = 33.5
     // Native traffic lights occupy the leading end of the unified header.
     static let controlsWidth: CGFloat = 108
 }
