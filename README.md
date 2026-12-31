@@ -157,7 +157,7 @@ To enable file uploads, set `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, 
 
 Open **Settings → AI** or click **Ask AI** (sparkles) in a reader toolbar. Choose Codex CLI or Codex App Server and sign in with `codex login` if needed. Claude Code detection is informational only.
 
-Drag the left edge of Ask AI to resize it. The app remembers your preferred width. Double-click the divider to restore automatic sizing.
+Drag the left edge of Ask AI to resize it. The app remembers your preferred width. Double-click the divider to restore automatic sizing. For PDFs, **Fit page** shows one page at a time while Ask AI is open. Closing the panel or leaving Fit page restores continuous scrolling.
 
 Attach the saved article, a PDF page or range, the current EPUB section, selected text, or a clipboard image. Article context comes from the saved Reader view. The original website is excluded. Click a source to preview it. Choose **Summarise**, **Extract Text**, or type a question and press **⌘Return**. Click a source under an answer to return to its location. The panel overlays narrow readers. To change a selection, close the panel and reopen it.
 

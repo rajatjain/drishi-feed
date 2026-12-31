@@ -5,7 +5,6 @@ import DrishiAI
 import DrishiAIUI
 
 struct PDFReader: View {
-    @BasketState private var askingAI = false
     @Environment(BasketStore.self) private var store
     @Environment(\.basketStyle) private var style
     let article: Article
@@ -91,7 +90,8 @@ struct PDFReader: View {
             guard document === controller.document else { throw AIError("The PDF changed. Select the pages again.") }
             return source
         }
-        return FeedAI(presented: $askingAI, article: article,
+        @Bindable var panel = controller
+        return FeedAI(presented: $panel.askingAI, article: article,
                       canSave: { controller.document?.isEncrypted == false }, pages: pages, options: [
             AIContextOption("Selected Text", icon: "text.cursor") {
                 guard let selection = controller.view?.currentSelection, let text = selection.string,
@@ -101,8 +101,8 @@ struct PDFReader: View {
                 let number = document.index(for: page) + 1
                 return Source(label: "Selection · p. \(number)", locator: String(number), text: text)
             }
-        ], jump: { [$askingAI] locator in
-            $askingAI.wrappedValue = false
+        ], jump: { locator in
+            controller.askingAI = false
             if let number = Int(locator) { controller.go(to: number) }
         })
     }
@@ -208,7 +208,7 @@ struct PDFReader: View {
     private var documentActions: some View {
         HStack(spacing: 3) {
             if reader.document != nil && article.pdf?.deletion_pending != true {
-                PDFToolbarButton(title: "Ask AI", icon: "sparkles", active: askingAI) { askingAI.toggle() }
+                PDFToolbarButton(title: "Ask AI", icon: "sparkles", active: reader.askingAI) { reader.askingAI.toggle() }
                 PDFToolbarButton(title: "Find in PDF (⌘F)", icon: "magnifyingglass", active: finding, action: showFind)
                     .keyboardShortcut("f")
                 Divider().frame(height: 15).padding(.horizontal, 2)
@@ -489,7 +489,12 @@ final class PDFReaderController: NSObject {
     @ObservationIgnored private var observingPosition = false
     @ObservationIgnored private var matches: [PDFSelection] = []
     @ObservationIgnored private var geometryTask: Task<Void, Never>?
-    @ObservationIgnored private var fitMode: Fit? = .width
+    var askingAI = false {
+        didSet { updatePageLayout() }
+    }
+    @ObservationIgnored private var fitMode: Fit? = .width {
+        didSet { updatePageLayout() }
+    }
     @ObservationIgnored private var fitViewport: CGSize?
 
     func open(_ document: PDFDocument, revision: String, position: ReadingPosition?, highlight: Highlight?,
@@ -518,6 +523,7 @@ final class PDFReaderController: NSObject {
         observingPosition = false
         Task { @MainActor [weak self, weak view] in
             guard let self, let view, self.view === view else { return }
+            updatePageLayout()
             view.layoutSubtreeIfNeeded()
             let resume = restartPosition
             restartPosition = nil
@@ -557,7 +563,10 @@ final class PDFReaderController: NSObject {
     }
 
     @objc private func pageChanged() {
-        if let current = view?.currentPage, let index = document?.index(for: current) { page = index + 1 }
+        if let current = view?.currentPage, let index = document?.index(for: current) {
+            if askingAI && fitMode == .page { fitViewport = nil }
+            page = index + 1
+        }
         positionChanged()
     }
 
@@ -689,6 +698,19 @@ final class PDFReaderController: NSObject {
     private func showMatch(_ index: Int) {
         matchIndex = index
         view?.go(to: matches[index])
+        layoutChanged()
+    }
+
+    // Continuous layout would show adjacent pages in the space above and
+    // below a width-constrained page. Keep the same PDFView and reading position.
+    private func updatePageLayout() {
+        guard let view else { return }
+        let mode: PDFDisplayMode = askingAI && fitMode == .page ? .singlePage : .singlePageContinuous
+        guard view.displayMode != mode else { return }
+        let current = view.currentPage
+        view.displayMode = mode
+        if let current { view.go(to: current) }
+        fitViewport = nil
         layoutChanged()
     }
 

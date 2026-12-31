@@ -17,10 +17,8 @@ import Testing
         document.insert(page, at: document.pageCount)
     }
     controller.open(document, revision: "test", position: nil, highlight: nil, marks: [], resume: nil) { _ in }
-    let split = FeedAISplit(presented: true) {
-        PDFCanvas(reader: controller, canMark: false) { _ in }
-    } sidebar: { Color.gray }
-    let host = NSHostingView(rootView: split.defaultAppStorage(prefs))
+    controller.askingAI = true
+    let host = NSHostingView(rootView: PDFSplitFixture(controller: controller).defaultAppStorage(prefs))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
                           styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -49,6 +47,7 @@ import Testing
     let pdf = try #require(controller.view)
     let page = try #require(document.page(at: 1))
     controller.go(to: 2)
+    #expect(pdf.displayMode == .singlePageContinuous)
     controller.fit(.page)
     func verifyFit(_ width: CGFloat) async throws {
         let deadline = ContinuousClock.now + .seconds(1)
@@ -77,12 +76,26 @@ import Testing
         let width = min(700, 400 - delta)
         try await waitForWidth(width)
         try await verifyFit(1000 - width)
+        #expect(pdf.displayMode == .singlePage)
+        if pdf.displayMode == .singlePageContinuous {
+            for index in [0, 2] {
+                let other = try #require(document.page(at: index))
+                let adjacent = pdf.convert(other.bounds(for: pdf.displayBox), from: other)
+                #expect(!pdf.bounds.intersects(adjacent))
+            }
+        }
     }
     divider.mouseDragged(with: try mouse(.leftMouseDragged, delta: 0))
     divider.mouseUp(with: try mouse(.leftMouseUp, delta: 0))
     try await waitForWidth(400)
     try await verifyFit(600)
+    controller.go(to: 3)
+    #expect(pdf.currentPage === document.page(at: 2))
+    controller.go(to: 2)
+    try await verifyFit(600)
     controller.actualSize()
+    #expect(pdf.displayMode == .singlePageContinuous)
+    #expect(pdf.currentPage === page)
     #expect(divider.accessibilityPerformIncrement())
     try await waitForWidth(410)
     #expect(pdf.scaleFactor == 1)
@@ -94,4 +107,26 @@ import Testing
     let restored = try #require(find(host))
     restored.resize(0)
     try await waitForWidth(400)
+    controller.fit(.page)
+    try await verifyFit(600)
+    controller.askingAI = false
+    try await waitForWidth(nil)
+    #expect(pdf.displayMode == .singlePageContinuous)
+    #expect(pdf.currentPage === page)
+    controller.askingAI = true
+    try await waitForWidth(400)
+    try await verifyFit(600)
+    #expect(pdf.displayMode == .singlePage)
+    controller.fit(.width)
+    #expect(pdf.displayMode == .singlePageContinuous)
+}
+
+private struct PDFSplitFixture: View {
+    let controller: PDFReaderController
+
+    var body: some View {
+        FeedAISplit(presented: controller.askingAI) {
+            PDFCanvas(reader: controller, canMark: false) { _ in }
+        } sidebar: { Color.gray }
+    }
 }
