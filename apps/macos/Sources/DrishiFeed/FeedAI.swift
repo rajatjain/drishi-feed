@@ -15,20 +15,10 @@ struct FeedAI: ViewModifier {
     @BasketState private var chat: AIChat?
 
     func body(content: Content) -> some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.width < 680
-            let width = compact ? proxy.size.width : min(400, proxy.size.width * 0.45)
-            ZStack(alignment: .trailing) {
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.trailing, presented && !compact ? width : 0)
-                    .accessibilityHidden(presented && compact)
-                if presented, let chat {
-                    AISidebar(chat: chat) { presented = false }
-                        .frame(width: width)
-                        .background(.background)
-                }
-            }
+        FeedAISplit(presented: presented && chat != nil) {
+            content
+        } sidebar: {
+            if let chat { AISidebar(chat: chat) { presented = false } }
         }
         .onChange(of: presented, initial: true) {
             guard presented, chat == nil else { return }
@@ -39,6 +29,51 @@ struct FeedAI: ViewModifier {
                           pages: pages, options: options, jump: jump)
         }
         .onDisappear { chat?.stop() }
+    }
+}
+
+struct FeedAISplit<Content: View, Sidebar: View>: View {
+    let presented: Bool
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let sidebar: () -> Sidebar
+    @AppStorage(AISidebarDivider.preferenceKey) private var preferredWidth = 0.0
+
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 680
+            let limits = AISidebarDivider.limits(for: proxy.size.width)
+            let preferred = preferredWidth > 0 ? preferredWidth : min(400, proxy.size.width * 0.45)
+            let width = compact ? proxy.size.width : min(limits.upperBound, max(limits.lowerBound, preferred))
+            ZStack(alignment: .trailing) {
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.trailing, presented && !compact ? width : 0)
+                    .accessibilityHidden(presented && compact)
+                if presented {
+                    sidebar()
+                        .frame(width: width)
+                        .background(.background)
+                    if !compact {
+                        FeedAIDivider(width: width, available: proxy.size.width, preferredWidth: $preferredWidth)
+                            .frame(width: AISidebarDivider.hitWidth, height: proxy.size.height)
+                            .padding(.trailing, width - AISidebarDivider.hitWidth / 2)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct FeedAIDivider: NSViewRepresentable {
+    let width: CGFloat
+    let available: CGFloat
+    @Binding var preferredWidth: Double
+
+    func makeNSView(context: Context) -> AISidebarDivider { AISidebarDivider(frame: .zero) }
+
+    func updateNSView(_ divider: AISidebarDivider, context: Context) {
+        divider.dimensions = { (width, available) }
+        divider.resize = { preferredWidth = $0 }
     }
 }
 
