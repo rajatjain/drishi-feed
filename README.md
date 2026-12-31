@@ -187,6 +187,16 @@ Restart the Mac app. Open **For You → Set up Profile**, enter your interests a
 - The worker sends preferences, article samples, recent reading history and inferred interests to Codex using your ChatGPT subscription. Recent history can include titles moved to Trash after reading. The backend stores preferences, interests, queued IDs and ratings in SQLite, including in backups.
 - Ranking continues while the Mac is awake and logged in, including after closing or signing out of Feed. **Clear profile and pause recommendations** deletes the current profile, pending work and cached ratings. It invalidates late replies. In-flight requests may finish.
 
+### Worker controls in Settings
+
+Open **Settings → AI** to check Drishi AI Worker on this Mac. The status refreshes every five seconds while the panel is open. It describes the local process. Codex sign-in and backend availability are checked separately.
+
+- **Running** offers **Restart Worker…**. Confirm to restart the shared worker. This can interrupt work for other apps. A claimed Feed batch may take up to five minutes to become available again.
+- **Stopped** offers **Start Worker**. Feed loads the installed LaunchAgent if needed and starts it.
+- **Not installed** shows the install command. Run `../drishi-ai/scripts/worker.sh install` from the Feed repository.
+
+Starting the worker does not create a reading profile or initiate ranking by itself.
+
 ### Ranking progress and recovery
 
 The count covers the current run across all three modes. It advances when the backend accepts a batch of up to six articles. Articles that leave the unread inbox may reduce the total. Existing picks can remain visible during a refresh.

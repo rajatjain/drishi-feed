@@ -81,7 +81,10 @@ struct BasketSettings: View {
                 }
             }.formStyle(.grouped)
         case .ai:
-            AISettings()
+            VStack(spacing: 0) {
+                WorkerSettings().padding(.horizontal, 16).padding(.top, 12)
+                AISettings()
+            }
         case .storage:
             Form {
                 Section("Offline Storage") {
