@@ -18,6 +18,8 @@ struct RestartSnapshot: Codable {
     let showSubscriptions: Bool
     let showSaved: Bool
     var reader: ReaderPosition?
+    var readingMode: ReadingMode?
+    var selectedPicks: [ReadingPick]?
 
     enum Columns: String, Codable {
         case all, double, detail

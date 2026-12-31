@@ -85,6 +85,7 @@ struct ArticleRow: View {
     @Environment(\.basketStyle) private var style
     @BasketState private var hovering = false
     let article: Article
+    var recommendation: ReadingPick? = nil
     let archive: Bool
     let selected: Bool
     let keyboardFocused: Bool
@@ -93,6 +94,7 @@ struct ArticleRow: View {
     private let actionSpacing: CGFloat = 1
 
     private var readingTime: Text? {
+        if let recommendation { return recommendation.minutes.map { Text("\($0) min read") } }
         guard !article.isDocument, let words = article.word_count, words > 0 else { return nil }
         let wordsPerMinute = 150.0
         guard Double(words) >= wordsPerMinute else { return Text("<1 min read") }
@@ -119,9 +121,15 @@ struct ArticleRow: View {
                     } else {
                         Text(article.source).lineLimit(1).truncationMode(.middle)
                     }
-                    Text("·").accessibilityHidden(true)
-                    Text(article.date, format: .dateTime.month(.abbreviated).day().year())
-                        .lineLimit(1).fixedSize()
+                    if let recommendation {
+                        Text("·").accessibilityHidden(true)
+                        Text(recommendation.formattedScore).bold().foregroundStyle(style.accent)
+                            .accessibilityLabel("Rating \(recommendation.formattedScore) out of ten")
+                    } else {
+                        Text("·").accessibilityHidden(true)
+                        Text(article.date, format: .dateTime.month(.abbreviated).day().year())
+                            .lineLimit(1).fixedSize()
+                    }
                     if let readingTime {
                         Text("·").accessibilityHidden(true)
                         readingTime.lineLimit(1).fixedSize()
@@ -137,6 +145,11 @@ struct ArticleRow: View {
                         let total = article.fileMetadata?.page_count.map { " of \($0)" } ?? ""
                         Text(article.isPDF ? "Page \(position.page)\(total)" : "\(Int(position.offset * 100))%").font(.caption).foregroundStyle(.secondary)
                     }
+                }
+                if let recommendation {
+                    Label(recommendation.reason, systemImage: "sparkles")
+                        .font(.callout).foregroundStyle(style.color(BasketTokens.muted))
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
                 if archive {
                     let sources = [article.feed_ids.isEmpty ? nil : "Subscriptions", article.saved_at == nil ? nil : (article.isDocument ? "Documents" : "Read Later")]

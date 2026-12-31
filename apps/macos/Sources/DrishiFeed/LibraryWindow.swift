@@ -20,6 +20,13 @@ enum Shelf: Hashable, Codable {
     }
 }
 
+extension Article {
+    // Leaving the selection, not the auto-read timer, removes a row from Unread.
+    func matchesReadFilter(_ filter: String, selection: Set<String> = []) -> Bool {
+        selection.contains(id) || filter == "All" || read == (filter == "Read")
+    }
+}
+
 struct LibraryWindow: View {
     @Environment(\.usesBasketGlass) private var usesGlass
     @FocusState private var articleListFocused: Bool
@@ -85,10 +92,11 @@ struct LibraryWindow: View {
     private func setReadFilter(_ value: String) {
         guard value != readFilter else { return }
         readFilters[current] = value
-        if selection.count > 1 || selected.flatMap(store.article).map({ !matchesReadFilter($0) }) == true {
+        if selection.count > 1 || selected.flatMap(store.article).map({ !$0.matchesReadFilter(readFilter) }) == true {
             selection = []
         }
     }
+    private var displayLimit: Int { current == .forYou ? .max : limit }
     private var selected: String? { selection.count == 1 ? selection.first : nil }
     private var hasSourceFilter: Bool { [.starred, .archive, .trash].contains(current) }
     private var feeds: [Feed] {
@@ -109,15 +117,11 @@ struct LibraryWindow: View {
         return nil
     }
 
-    private func matchesReadFilter(_ article: Article) -> Bool {
-        readFilter == "All" || article.read == (readFilter == "Read")
-    }
-
     private var documentShelf: [Article] {
-        if current == .forYou {
-            return recommendations.articles(in: store)
-        }
-        return store.library.articles.keys.compactMap(store.article).filter { article in
+        let candidates = current == .forYou
+            ? recommendations.rankedIDs(including: selection).compactMap(store.article)
+            : store.library.articles.keys.compactMap(store.article)
+        return candidates.filter { article in
             let rss = article.feed_ids.contains { store.library.feeds[$0] != nil }
             let saved = article.saved_at != nil
             if hasSourceFilter {
@@ -127,6 +131,7 @@ struct LibraryWindow: View {
             }
             guard article.location == "inbox" else { return false }
             switch current {
+            case .forYou: return !article.isDocument && (rss || saved)
             case .rss: return rss
             case .feed(let id): return article.feed_ids.contains(id) && store.library.feeds[id] != nil
             case .category(let id):
@@ -148,19 +153,20 @@ struct LibraryWindow: View {
     }
 
     private func filtered(_ documents: [Article], types: Set<String>? = nil) -> [Article] {
-        if current == .forYou { return documents }
         let types = types ?? Set(documents.map(\.typeLabel))
         let filterRead = offersReadFilter(types)
-        return documents.filter { article in
+        let matching = documents.filter { article in
             if hasSourceFilter {
                 if source == "Subscriptions" && !article.feed_ids.contains(where: { store.library.feeds[$0] != nil }) { return false }
                 if source == "Read Later" && (article.saved_at == nil || article.isDocument) { return false }
                 if source == "Documents" && !article.isDocument { return false }
-            } else if filterRead && !selection.contains(article.id) && !matchesReadFilter(article) {
+            } else if filterRead && !article.matchesReadFilter(readFilter, selection: selection) {
                 return false
             }
             return types.count < 2 || documentType == "All" || article.typeLabel == documentType
-        }.sorted { left, right in
+        }
+        if current == .forYou { return matching }
+        return matching.sorted { left, right in
             let saved: Bool
             switch current { case .saved, .pdfs, .tag: saved = true; default: saved = false }
             let a = saved ? left.saved_at ?? 0 : left.date.timeIntervalSince1970
@@ -192,7 +198,7 @@ struct LibraryWindow: View {
         let documents = documentShelf
         let types = Set(documents.map(\.typeLabel))
         let articles = filtered(documents, types: types)
-        let displayed = articles.prefix(limit)
+        let displayed = articles.prefix(displayLimit)
         let selectedArticles = displayed.filter { selection.contains($0.id) }
         let highlight = current == .highlights ? highlightSelection.flatMap { store.library.highlights?[$0] } : nil
         let article = current == .highlights ? highlight.flatMap { store.article($0.article_id) }
@@ -217,10 +223,7 @@ struct LibraryWindow: View {
                     }
                 } articles: {
                     Group {
-                        if current == .forYou {
-                            ForYouShelf(model: recommendations, selection: $selection, articles: articles,
-                                        leadingInset: listHeaderInset)
-                        } else if current == .highlights {
+                        if current == .highlights {
                             HighlightsShelf(selection: $highlightSelection, filters: $highlightFilters,
                                             restartListTarget: $restartListTarget, listPosition: listPosition,
                                             headerLeadingInset: listHeaderInset)
@@ -243,14 +246,14 @@ struct LibraryWindow: View {
                                     .disabled(!store.reachable)
                             }
                             .disabled(store.signingIn)
+                        } else if selectedArticles.count > 1 {
+                            BasketEmpty(title: "\(selectedArticles.count) articles selected", icon: "doc.on.doc")
                         } else if current == .forYou {
                             if recommendations.configured {
                                 BasketEmpty(title: "Select a recommendation", icon: "sparkles")
                             } else {
                                 Color.clear
                             }
-                        } else if selectedArticles.count > 1 {
-                            BasketEmpty(title: "\(selectedArticles.count) articles selected", icon: "doc.on.doc")
                         } else {
                             BasketEmpty(title: current == .highlights ? "Select a highlight" : current == .pdfs ? "Select a document" : "Select an item",
                                         icon: current == .highlights ? "highlighter" : "doc.text")
@@ -322,12 +325,12 @@ struct LibraryWindow: View {
         .onChange(of: types) {
             if !types.contains(documentType) { documentType = "All" }
         }
-        .onChange(of: displayed.map(\.id)) { _, ids in
-            if current == .forYou, let selected, store.article(selected)?.location == "inbox" { return }
-            selection.formIntersection(ids)
+        .onChange(of: selection) {
+            if current == .forYou && !selection.isEmpty { recommendations.editing = false }
+            recommendations.selectedPicks = current == .forYou ? selection.compactMap(recommendations.pick) : []
         }
-        .onChange(of: article?.location) {
-            if current == .forYou, article?.location != "inbox" { selection = [] }
+        .onChange(of: displayed.map(\.id)) { _, ids in
+            selection.formIntersection(ids)
         }
         .onChange(of: article == nil) { if article == nil { readerFocused = false } }
         .onChange(of: reading, initial: true) {
@@ -440,6 +443,10 @@ struct LibraryWindow: View {
             columns: sidebarCollapsed ? .double : .all,
             readerFocused: readerFocused, showSubscriptions: showSubscriptions, showSaved: showSaved
         )
+        if current == .forYou {
+            snapshot.readingMode = recommendations.mode
+            snapshot.selectedPicks = selection.compactMap(recommendations.pick)
+        }
         if let capture, capture.id == selectedID { snapshot.reader = await capture.position() }
         guard scope == store.updateScope, snapshot.libraryID == store.library.libraryID else {
             throw CancellationError()
@@ -468,6 +475,11 @@ struct LibraryWindow: View {
         showSaved = snapshot.showSaved
         sidebarCollapsed = snapshot.columns != .all
         highlightFilters = snapshot.highlights
+        if current == .forYou {
+            recommendations.mode = snapshot.readingMode ?? .top
+            recommendations.selectedPicks = snapshot.selectedPicks ?? []
+            selection = snapshot.selection
+        }
         let documents = documentShelf
         let types = Set(documents.map(\.typeLabel))
         documentType = types.count > 1 && types.contains(snapshot.documentType) ? snapshot.documentType : "All"
@@ -940,27 +952,31 @@ struct LibraryWindow: View {
     private func articleList(_ articles: [Article], selectedArticles: [Article], types: Set<String>) -> some View {
         let filterRead = offersReadFilter(types)
         return VStack(alignment: .leading, spacing: 0) {
-            LibraryPaneHeader(horizontalInset: BasketTokens.spacing * 1.4, leadingInset: listHeaderInset) {
-                HStack {
-                    Text(currentFeed?.title ?? currentCategoryName ?? current.label)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: BasketTokens.spacing)
-                    if let feed = currentFeed {
-                        FeedMenu(feed: feed, rename: { feedRename = FeedRename(feed: feed) },
-                                 unsubscribe: { unsubscribingFeed = feed })
-                            .id(feed.id)
+            if current == .forYou {
+                ForYouShelf(model: recommendations, selection: $selection, leadingInset: listHeaderInset)
+            } else {
+                LibraryPaneHeader(horizontalInset: BasketTokens.spacing * 1.4, leadingInset: listHeaderInset) {
+                    HStack {
+                        Text(currentFeed?.title ?? currentCategoryName ?? current.label)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: BasketTokens.spacing)
+                        if let feed = currentFeed {
+                            FeedMenu(feed: feed, rename: { feedRename = FeedRename(feed: feed) },
+                                     unsubscribe: { unsubscribingFeed = feed })
+                                .id(feed.id)
+                        }
+                        LibraryFilter(groups: (types.count > 1 ? [
+                            .init(title: "Type", options: ["All"] + types.sorted(),
+                                  selection: $documentType, firstOptionLabel: "All types"),
+                        ] : []) + (hasSourceFilter ? [
+                            .init(title: "Source", options: ["All", "Subscriptions", "Read Later", "Documents"], selection: $source),
+                        ] : filterRead ? [
+                            .init(title: "Read status", options: ["All", "Unread", "Read"],
+                                  selection: Binding(get: { readFilter }, set: setReadFilter)),
+                        ] : []))
                     }
-                    LibraryFilter(groups: (types.count > 1 ? [
-                        .init(title: "Type", options: ["All"] + types.sorted(),
-                              selection: $documentType, firstOptionLabel: "All types"),
-                    ] : []) + (hasSourceFilter ? [
-                        .init(title: "Source", options: ["All", "Subscriptions", "Read Later", "Documents"], selection: $source),
-                    ] : filterRead ? [
-                        .init(title: "Read status", options: ["All", "Unread", "Read"],
-                              selection: Binding(get: { readFilter }, set: setReadFilter)),
-                    ] : []))
                 }
             }
             if selectedArticles.count > 1 {
@@ -970,7 +986,12 @@ struct LibraryWindow: View {
                 Divider()
             }
             if articles.isEmpty {
-                if let feed = currentFeed {
+                if current == .forYou {
+                    if recommendations.configured && !recommendations.active {
+                        Text("No unread picks in this mode.").foregroundStyle(.secondary).padding()
+                    }
+                    if recommendations.configured { Spacer() }
+                } else if let feed = currentFeed {
                     emptyFeed(feed)
                 } else if filterRead && readFilter != "All" {
                     emptyReadFilter
@@ -981,15 +1002,16 @@ struct LibraryWindow: View {
             } else {
                 ScrollViewReader { proxy in
                     List(selection: $selection) {
-                        ForEach(articles.prefix(limit)) { article in
-                            ArticleRow(article: article, archive: hasSourceFilter, selected: selection.contains(article.id),
+                        ForEach(articles.prefix(displayLimit)) { article in
+                            ArticleRow(article: article, recommendation: current == .forYou ? recommendations.pick(article.id) : nil,
+                                       archive: hasSourceFilter, selected: selection.contains(article.id),
                                        keyboardFocused: articleListFocused && selected == article.id,
                                        perform: { performRowAction($0, on: article) })
                                 .trackRestartRow(article.id, in: listPosition)
                                 .tag(article.id)
                                 .basketSelection(selection.contains(article.id))
                         }
-                        if articles.count > limit {
+                        if articles.count > displayLimit {
                             Button("Show more") { limit += 100 }.buttonStyle(BasketButton()).selectionDisabled()
                         } else if let feed = currentFeed, feed.error != nil || (!feed.isWebsite && feed.initial_done) {
                             FeedHistoryFooter(feed: feed).id(feed.id)
@@ -1002,7 +1024,7 @@ struct LibraryWindow: View {
                     .trackRestartViewport(in: listPosition)
                     .scrollContentBackground(.hidden)
                     .contextMenu(forSelectionType: String.self) { ids in
-                        let targets = articles.prefix(limit).filter { ids.contains($0.id) }
+                        let targets = articles.prefix(displayLimit).filter { ids.contains($0.id) }
                         if targets.count == 1, let article = targets.first {
                             if article.isDocument && article.location == "trash" {
                                 Button("Delete Permanently…", role: .destructive) { deletingDocument = article }

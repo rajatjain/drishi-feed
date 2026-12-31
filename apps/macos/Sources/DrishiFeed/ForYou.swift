@@ -1,7 +1,7 @@
 import DrishiAI
 import SwiftUI
 
-struct ReadingPick: Decodable, Identifiable {
+struct ReadingPick: Codable, Identifiable {
     let id: String
     let score: Double
     let reason: String
@@ -26,7 +26,7 @@ struct RankingProgress: Decodable {
     let waiting: Bool
 }
 
-enum ReadingMode: String, CaseIterable {
+enum ReadingMode: String, CaseIterable, Codable {
     case top = "Top Picks", tech = "Tech & AI", quick = "Quick Reads"
 
     func includes(_ pick: ReadingPick) -> Bool {
@@ -53,15 +53,24 @@ final class ForYouModel {
     var active: Bool { queue?.status == "queued" || queue?.status == "running" }
     var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    func pick(_ id: String) -> ReadingPick? { queue?.picks.first { $0.id == id } }
+    // Refreshes only return unread picks. Keep the selected rows' explanations
+    // until selection changes, but always resolve the articles from the library.
+    var selectedPicks: [ReadingPick] = []
 
-    func articles(in store: BasketStore) -> [Article] {
-        (queue?.picks ?? []).filter(mode.includes).compactMap { pick in
-            guard let article = store.article(pick.id), !article.read, article.location == "inbox",
-                  article.saved_at != nil || article.feed_ids.contains(where: { store.library.feeds[$0] != nil })
-            else { return nil }
-            return article
+    func pick(_ id: String) -> ReadingPick? {
+        selectedPicks.first { $0.id == id } ?? queue?.picks.first { $0.id == id }
+    }
+
+    func rankedIDs(including selection: Set<String>) -> [String] {
+        var picks = (queue?.picks ?? []).filter(mode.includes)
+        let present = Set(picks.map(\.id))
+        for pick in selectedPicks where selection.contains(pick.id) && !present.contains(pick.id) {
+            let index = picks.firstIndex { $0.score < pick.score } ?? picks.endIndex
+            picks.insert(pick, at: index)
         }
+        let ids = picks.map(\.id)
+        // Older update handoffs include the selection but no ranking metadata.
+        return ids + selection.subtracting(ids)
     }
 
     func edit() {
@@ -156,7 +165,6 @@ struct ForYouShelf: View {
     @Environment(BasketStore.self) private var store
     let model: ForYouModel
     @Binding var selection: Set<String>
-    let articles: [Article]
     let leadingInset: CGFloat
 
     var body: some View {
@@ -209,25 +217,6 @@ struct ForYouShelf: View {
             }
             if model.configured {
                 Divider()
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(articles) { article in
-                            if let pick = model.pick(article.id) {
-                                Button {
-                                    model.editing = false
-                                    selection = [article.id]
-                                } label: {
-                                    row(article, pick)
-                                }.buttonStyle(.plain)
-                                Divider()
-                            }
-                        }
-                        if articles.isEmpty && !model.active {
-                            Text("No unread picks in this mode.").foregroundStyle(.secondary).padding()
-                        }
-                    }
-                }
-                .id(model.mode)
             } else if model.queue != nil && model.issue == nil {
                 VStack(spacing: 12) {
                     Image(systemName: "sparkles").font(.system(size: 30)).foregroundStyle(style.accent)
@@ -299,27 +288,6 @@ struct ForYouShelf: View {
         }
     }
 
-    private func row(_ article: Article, _ pick: ReadingPick) -> some View {
-        let selected = selection.contains(article.id)
-        let accent = selected ? BasketStyle(scheme: .light, accentName: style.accentName).accent : style.accent
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(article.title).fontWeight(.semibold).lineLimit(3)
-                Spacer(minLength: 4)
-                Text(pick.formattedScore).bold().foregroundStyle(accent)
-            }
-            HStack(spacing: 4) {
-                Text(article.source).lineLimit(1)
-                if let minutes = pick.minutes { Text("· \(minutes) min").fixedSize() }
-                if article.isStarred { Image(systemName: "star.fill") }
-            }.font(.caption).foregroundStyle(.secondary)
-            Label(pick.reason, systemImage: "sparkles").font(.callout).foregroundStyle(.secondary)
-                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-        .foregroundStyle(selected ? style.selectionText : style.color(BasketTokens.text))
-        .background(selected ? style.selection : .clear)
-    }
 }
 
 struct ReadingProfileEditor: View {
