@@ -8,6 +8,7 @@ enum LibraryWindowChrome {
 }
 
 enum LibrarySidebarSection: String, CaseIterable {
+    case forYou = "For You"
     case subscriptions = "Subscriptions"
     case readLater = "Read Later"
     case documents = "Documents"
@@ -17,6 +18,7 @@ enum LibrarySidebarSection: String, CaseIterable {
 
     init(shelf: Shelf) {
         switch shelf {
+        case .forYou: self = .forYou
         case .rss, .feed, .category: self = .subscriptions
         case .saved, .tag: self = .readLater
         case .pdfs: self = .documents
@@ -26,6 +28,7 @@ enum LibrarySidebarSection: String, CaseIterable {
 
     var destination: Shelf? {
         switch self {
+        case .forYou: .forYou
         case .subscriptions: .rss
         case .readLater: .saved
         case .documents: .pdfs
@@ -35,6 +38,7 @@ enum LibrarySidebarSection: String, CaseIterable {
 
     var icon: String {
         switch self {
+        case .forYou: "sparkles"
         case .subscriptions: "antenna.radiowaves.left.and.right"
         case .readLater: "bookmark"
         case .documents: "doc.richtext"

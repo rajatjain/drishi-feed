@@ -246,3 +246,31 @@ def enqueue(db, kind, target="", run_at=None):
     db.add(job)
     db.flush()
     return job
+
+
+class ReadingProfile(Base):
+    """One durable, coalesced queue per account. Only a saved profile has a row."""
+    __tablename__ = "reading_profiles"
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True)
+    preferences: Mapped[str] = mapped_column(Text)
+    worker_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    interests: Mapped[str] = mapped_column(Text, default="")
+    learned_at: Mapped[int] = mapped_column(BigInteger, default=0)
+    updated: Mapped[int] = mapped_column(BigInteger, default=0)
+    completed: Mapped[int] = mapped_column(Integer, server_default="0")
+    queued_at: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    pending: Mapped[list] = mapped_column(JSON, default=list)
+    lease: Mapped[str | None] = mapped_column(String(36))
+    deadline: Mapped[int] = mapped_column(BigInteger, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ArticleRating(Base):
+    __tablename__ = "article_ratings"
+    article_id: Mapped[str] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("reading_profiles.account_id", ondelete="CASCADE"), index=True)
+    body_bytes: Mapped[int] = mapped_column(BigInteger)
+    assessment: Mapped[dict] = mapped_column(JSON)
+    relevance: Mapped[float]
+    reason: Mapped[str] = mapped_column(Text)
+    evaluated: Mapped[int] = mapped_column(BigInteger)

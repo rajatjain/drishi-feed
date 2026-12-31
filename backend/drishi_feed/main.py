@@ -18,7 +18,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
 
-from . import admin, api, auth, logs, scheduler
+from . import admin, api, auth, logs, scheduler, recommendations
 from .config import Config
 from .db import Account, get_setting, make_engine, set_setting, write
 from .updates import SavedUpdates
@@ -127,6 +127,7 @@ def create_app(config: Config | None = None, *, start_worker=True, configure_log
 
     app.include_router(auth.router)
     app.include_router(api.router)
+    app.include_router(recommendations.router)
     app.include_router(admin.router)
     return app
 

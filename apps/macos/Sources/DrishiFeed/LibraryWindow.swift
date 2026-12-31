@@ -2,10 +2,11 @@ import AppKit
 import SwiftUI
 
 enum Shelf: Hashable, Codable {
-    case rss, feed(String), category(String?), saved, pdfs, highlights, tag(String), starred, archive, trash
+    case forYou, rss, feed(String), category(String?), saved, pdfs, highlights, tag(String), starred, archive, trash
 
     var label: String {
         switch self {
+        case .forYou: "For You"
         case .rss, .saved: "All articles"
         case .feed: "Subscription"
         case .category: "Uncategorized"
@@ -37,6 +38,7 @@ struct LibraryWindow: View {
     @Environment(\.basketStyle) private var style
     @AppStorage("theme") private var theme = BasketTheme.system
     @BasketState private var showingServerStatus = false
+    @BasketState private var recommendations = ForYouModel()
     @BasketState private var readFilters: [Shelf: String] = [:]
     @AppStorage("showAllSidebarFeeds") private var showAllSidebarFeeds = false
     @BasketState private var shelf: Shelf? = .rss
@@ -112,7 +114,10 @@ struct LibraryWindow: View {
     }
 
     private var documentShelf: [Article] {
-        store.library.articles.keys.compactMap(store.article).filter { article in
+        if current == .forYou {
+            return recommendations.articles(in: store)
+        }
+        return store.library.articles.keys.compactMap(store.article).filter { article in
             let rss = article.feed_ids.contains { store.library.feeds[$0] != nil }
             let saved = article.saved_at != nil
             if hasSourceFilter {
@@ -143,6 +148,7 @@ struct LibraryWindow: View {
     }
 
     private func filtered(_ documents: [Article], types: Set<String>? = nil) -> [Article] {
+        if current == .forYou { return documents }
         let types = types ?? Set(documents.map(\.typeLabel))
         let filterRead = offersReadFilter(types)
         return documents.filter { article in
@@ -211,7 +217,10 @@ struct LibraryWindow: View {
                     }
                 } articles: {
                     Group {
-                        if current == .highlights {
+                        if current == .forYou {
+                            ForYouShelf(model: recommendations, selection: $selection, articles: articles,
+                                        leadingInset: listHeaderInset)
+                        } else if current == .highlights {
                             HighlightsShelf(selection: $highlightSelection, filters: $highlightFilters,
                                             restartListTarget: $restartListTarget, listPosition: listPosition,
                                             headerLeadingInset: listHeaderInset)
@@ -221,7 +230,9 @@ struct LibraryWindow: View {
                     }
                 } reader: {
                     Group {
-                        if let article {
+                        if current == .forYou && recommendations.editing {
+                            ReadingProfileEditor(model: recommendations)
+                        } else if let article {
                             reader(article, highlight: highlight)
                         } else if store.profile == nil {
                             ContentUnavailableView {
@@ -232,6 +243,12 @@ struct LibraryWindow: View {
                                     .disabled(!store.reachable)
                             }
                             .disabled(store.signingIn)
+                        } else if current == .forYou {
+                            if recommendations.configured {
+                                BasketEmpty(title: "Select a recommendation", icon: "sparkles")
+                            } else {
+                                Color.clear
+                            }
                         } else if selectedArticles.count > 1 {
                             BasketEmpty(title: "\(selectedArticles.count) articles selected", icon: "doc.on.doc")
                         } else {
@@ -287,6 +304,7 @@ struct LibraryWindow: View {
             reader: restartReader, restore: restoreAfterRestart
         ))
         .onChange(of: shelf) {
+            recommendations.editing = false
             if let restoringShelf, shelf == restoringShelf {
                 self.restoringShelf = nil
                 return
@@ -304,7 +322,13 @@ struct LibraryWindow: View {
         .onChange(of: types) {
             if !types.contains(documentType) { documentType = "All" }
         }
-        .onChange(of: displayed.map(\.id)) { _, ids in selection.formIntersection(ids) }
+        .onChange(of: displayed.map(\.id)) { _, ids in
+            if current == .forYou, let selected, store.article(selected)?.location == "inbox" { return }
+            selection.formIntersection(ids)
+        }
+        .onChange(of: article?.location) {
+            if current == .forYou, article?.location != "inbox" { selection = [] }
+        }
         .onChange(of: article == nil) { if article == nil { readerFocused = false } }
         .onChange(of: reading, initial: true) {
             openedImage = nil
@@ -314,6 +338,7 @@ struct LibraryWindow: View {
         .onDisappear { store.setOpenArticle(nil, in: windowID) }
         .onChange(of: store.profile?.id) { shelf = .rss; selection = []; username = "" }
         .onChange(of: store.updateScope) {
+            recommendations = ForYouModel()
             readFilters = [:]
             clearRestartTargets()
             feedRename = nil
@@ -503,7 +528,8 @@ struct LibraryWindow: View {
                           delete: { deletingDocument = article }, leave: escapeReader,
                           restartReader: restartReader)
             } else {
-                ArticleReader(article: article, highlight: highlight, isFocused: readerFocused, focus: toggleReaderFocus,
+                ArticleReader(article: article, highlight: highlight,
+                              recommendation: current == .forYou ? recommendations.pick(article.id) : nil, isFocused: readerFocused, focus: toggleReaderFocus,
                               escape: escapeReader,
                               perform: { perform($0, on: article) }, showImage: openArticleImage,
                               restartReader: restartReader)
@@ -575,6 +601,8 @@ struct LibraryWindow: View {
         }
         // Removing a visible sidebar row should preserve its open shelf.
         return List(selection: Binding(get: { shelf }, set: { if let destination = $0 { shelf = destination } })) {
+            sidebarDestination("For You", systemImage: "sparkles", destination: .forYou)
+            sidebarSectionDivider
             sidebarHeader {
                 HStack {
                     sectionDestination("Subscriptions", shelf: .rss, expanded: $showSubscriptions)

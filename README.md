@@ -169,6 +169,45 @@ The Mac EPUB reader bundles epub.js 0.3.93 and JSZip 3.10.1 with their licenses 
 
 The running backend documents the reader endpoints, reading position, highlights, and permanent deletion in `/docs`.
 
+## For You on Mac
+
+With the adjacent `drishi-ai` checkout and a signed-in Codex CLI, update an existing Docker setup from the Feed repo root.
+
+```sh
+python3 scripts/start-docker.py
+../drishi-ai/scripts/worker.sh install
+./apps/macos/build-app.sh --install
+```
+
+Restart the Mac app. Open **For You → Set up Profile**, enter your interests and choose **Save & Generate Recommendations**. Use the person icon in the For You toolbar to edit your profile. Opening the shelf alone never activates ranking. Saving pairs this Mac with the backend. Only the last Mac paired for an account can run its jobs. Use a trusted backend.
+
+- **Top Picks** combines independent quality (40%) and personal relevance (60%). **Tech & AI** uses the topic classification. **Quick Reads** requires a known duration of at most five minutes at 220 words per minute.
+- Picks reference unread inbox articles in active subscriptions or Read Later. An article in both appears once. Reading, starring and archiving use the usual library actions, including automatic trash for read, unstarred articles when you leave them.
+- The backend schedules up to 100 candidates after a profile save or weekly review. A daily check or manual refresh evaluates up to 50 unscored or changed articles. The scheduler checks hourly. With no new candidates, refresh can finish without a Codex call.
+- The worker sends preferences, article samples, recent reading history and inferred interests to Codex using your ChatGPT subscription. Recent history can include titles moved to Trash after reading. The backend stores preferences, interests, queued IDs and ratings in SQLite, including in backups.
+- Ranking continues while the Mac is awake and logged in, including after closing or signing out of Feed. **Clear profile and pause recommendations** deletes the current profile, pending work and cached ratings. It invalidates late replies. In-flight requests may finish.
+
+### Ranking progress and recovery
+
+The count covers the current run across all three modes. It advances when the backend accepts a batch of up to six articles. Articles that leave the unread inbox may reduce the total. Existing picks can remain visible during a refresh.
+
+| What For You shows | What it means |
+| --- | --- |
+| **Ranking articles…** | A batch is running, recently queued or waiting for a retry. The first batch starts at 0%. |
+| **Waiting for worker…** | A batch has been available for more than 30 seconds without a claim. Work stays queued in SQLite and resumes automatically when the worker connects. This can also happen if the worker is busy or cannot find Codex. |
+| **Ranking failed. Check Codex sign-in, then refresh.** | Three attempts failed or timed out. Check the worker and `codex login status`, then click the refresh arrow to retry the remaining queue. |
+| **Articles evaluated** or **No new articles** | Processing finished. The timestamp indicates the last completed check. |
+
+If the worker stops mid-batch, the backend holds that batch for up to five minutes from the claim before allowing a retry. Reported evaluation failures have a 30-second delay before the second attempt and 60 seconds before the third. An unreachable Feed backend produces a connection error with **Retry** instead.
+
+The [shared Mac worker](https://github.com/rajatjain/drishi-ai#check-or-start-the-worker) starts at login and macOS restarts it after an exit. Run `launchctl print "gui/$(id -u)/app.drishi.ai.worker"` to check its state or `launchctl kickstart "gui/$(id -u)/app.drishi.ai.worker"` to start a registered worker. If the service is missing, run `../drishi-ai/scripts/worker.sh install` from the Feed repo root. Re-save your profile only if you need to pair a different Mac or restore a missing pairing. Saving starts a new ranking run.
+
+To exercise a local worker build against a disposable backend with simulated Codex output, run the following from `backend/`.
+
+```sh
+DRISHI_TEST_WORKER=../../drishi-ai/.build/release/DrishiAIWorker uv run --locked pytest tests/test_recommendations.py
+```
+
 ## Sync and logs
 
 A new RSS subscription imports up to 10 articles dated within the past year. Use **Load older articles** to import earlier or undated posts in batches of up to 10.

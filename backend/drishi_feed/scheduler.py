@@ -6,7 +6,7 @@ from time import monotonic
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from . import backups, extraction, feeds, library, documents, publisher
+from . import recommendations, backups, extraction, feeds, library, documents, publisher
 from .db import Article, Feed, Job, LoginAttempt, LoginSession, changed, enqueue, get_setting, now, set_setting, write
 from .logs import publisher_url
 
@@ -173,6 +173,7 @@ def clean_expired(engine, config, moment):
         db.execute(delete(LoginSession).where(LoginSession.expires_at <= moment))
         db.execute(delete(Job).where(Job.finished_at < moment - 30 * 86400))
         backups.clean_staging(db, config.db_path)
+        recommendations.schedule(db, moment)
         return library.purge_expired_trash(db, moment)
 
 

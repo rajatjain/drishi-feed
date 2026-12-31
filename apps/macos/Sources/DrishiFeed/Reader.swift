@@ -454,6 +454,7 @@ struct ArticleReader: View {
     @Environment(\.basketStyle) private var style
     let article: Article
     let highlight: Highlight?
+    var recommendation: ReadingPick? = nil
     let isFocused: Bool
     let focus: () -> Void
     let escape: () -> Void
@@ -689,6 +690,9 @@ struct ArticleReader: View {
             }
             .font(.system(size: 11))
             .foregroundStyle(style.color(BasketTokens.muted))
+            if let recommendation {
+                PickExplanation(pick: recommendation)
+            }
             if !article.tags.isEmpty {
                 Text(article.tags.joined(separator: " · "))
                     .font(.system(size: 11))
