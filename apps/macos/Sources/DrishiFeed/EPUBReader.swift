@@ -1,7 +1,10 @@
 import SwiftUI
+import DrishiAI
+import DrishiAIUI
 import WebKit
 
 struct EPUBReader: View {
+    @BasketState private var askingAI = false
     @Environment(BasketStore.self) private var store
     @Environment(\.basketStyle) private var style
     let article: Article
@@ -64,6 +67,18 @@ struct EPUBReader: View {
                         }
                     }
                 }
+                .modifier(FeedAI(presented: $askingAI, article: article, options: [
+                    AIContextOption("Current Section", icon: "book") { [reader] in
+                        try await reader.sectionSource()
+                    },
+                    AIContextOption("Selected Text", icon: "text.cursor") { [reader] in
+                        guard let selection = reader.selection else { throw AIError("Select text in the book first.") }
+                        return Source(label: "Selected text", locator: selection.cfi, text: selection.quote)
+                    }
+                ], jump: { [reader, $askingAI] locator in
+                    $askingAI.wrappedValue = false
+                    reader.call("jump", locator)
+                }))
             }
             if let error = reader.actionError { Text(error).foregroundStyle(.red).padding(4) }
         }
@@ -187,6 +202,7 @@ struct EPUBReader: View {
 
     private var actions: some View {
         HStack(spacing: 3) {
+            PDFToolbarButton(title: "Ask AI", icon: "sparkles", active: askingAI) { askingAI.toggle() }
             PDFToolbarButton(title: "Find in EPUB", icon: "magnifyingglass", active: finding) { if finding { closeFind() } else { finding = true } }
                 .keyboardShortcut("f").disabled(reader.chapters.isEmpty)
             DocumentMenu(article: article, editTags: { editingTags = true }, perform: perform, delete: delete)
@@ -304,6 +320,15 @@ private final class EPUBController: NSObject, WKScriptMessageHandler, WKNavigati
         positionTask = nil
         if let pendingPosition { onPosition?(pendingPosition) }
         pendingPosition = nil
+    }
+
+    func sectionSource() async throws -> Source {
+        guard let webView, let section = try await webView.callAsyncJavaScript(
+            "return currentAISection()", arguments: [:], in: nil, contentWorld: .page
+        ) as? [String: String], let text = section["text"], !text.isEmpty, let cfi = section["cfi"] else {
+            throw AIError("Open a section with readable text first.")
+        }
+        return Source(label: "Book section", locator: cfi, text: text)
     }
 
     func run(_ function: String, _ arguments: [Any]) async throws {

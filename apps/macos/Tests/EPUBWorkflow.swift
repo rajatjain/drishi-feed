@@ -121,6 +121,9 @@ import WebKit
             return true;
             """, ["book":book,"themeSettings":light])
         try await wait { self.messages.contains { ($0["total"] as? Int ?? 0) > 0 && $0["chapter"] as? Int == 0 } }
+        let section = try await js("return currentAISection()") as? [String: String]
+        try require(section?["text"]?.contains("Observation") == true && section?["cfi"]?.isEmpty == false,
+                    "Ask AI did not capture the open section and its location")
         let firstPageVisible = try await js("""
             const c = rendition.getContents().find(c => c.sectionIndex === 0);
             return !!c && c.window.frameElement.getBoundingClientRect().height > 0 &&

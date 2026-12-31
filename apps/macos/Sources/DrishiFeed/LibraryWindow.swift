@@ -69,7 +69,7 @@ struct LibraryWindow: View {
     @BasketState private var focusedListTopID: String?
     @BasketState private var windowID = UUID()
     @BasketState private var openedImage: ArticleImage?
-    @BasketState private var imageUsesWindow = false
+    @BasketState private var imageUsesWindow = true
     @BasketState private var restoreImageFocus: (() -> Void)?
 
     @BasketState private var showingSignIn = false
@@ -509,7 +509,7 @@ struct LibraryWindow: View {
                               restartReader: restartReader)
             }
         }
-        .id("\(store.updateScope)-\(article.id)")
+        .id("\(store.updateScope)-\(store.library.libraryID ?? "")-\(article.id)")
     }
 
     private func escapeReader() {
@@ -530,7 +530,7 @@ struct LibraryWindow: View {
     }
 
     private func openArticleImage(_ image: ArticleImage, restoreFocus: @escaping () -> Void) {
-        imageUsesWindow = false
+        imageUsesWindow = true
         restoreImageFocus = restoreFocus
         openedImage = image
     }

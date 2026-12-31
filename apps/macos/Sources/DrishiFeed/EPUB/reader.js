@@ -303,3 +303,10 @@ async function stepMatch(delta) {
     send("matches", {count:hits.length, index:hitIndex + 1});
 }
 function clearFind() { searchGeneration++; hits = []; markedMatch?.delete("searchmatch"); }
+
+function currentAISection() {
+    const start = rendition?.currentLocation()?.start;
+    if (!start?.cfi) return null;
+    const section = rendition.getContents().find(c => c.sectionIndex === start.index);
+    return section ? { cfi: start.cfi, text: section.document.body.innerText.trim() } : null;
+}

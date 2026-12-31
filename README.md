@@ -110,7 +110,7 @@ After you rebuild an unpacked extension with `npm run build`, open the popup and
 
 ## 3. Build and install the Mac app
 
-You need macOS 14+ and the macOS SDK with Swift 6+ from Xcode or Command Line Tools. From the repo root:
+Building the Mac app requires access to the private [drishi-ai](https://github.com/rajatjain/drishi-ai) repository. Check it out as `drishi-ai` beside `feedbasket` before building. You need macOS 14+ and the macOS SDK with Swift 6+ from Xcode or Command Line Tools. From the repo root:
 
 ```sh
 ./apps/macos/build-app.sh --install
@@ -152,6 +152,16 @@ Document links use the existing library API. Save one with `POST /api/v1/article
 To enable file uploads, set `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in `.env`. Use a private bucket and an R2 S3 key scoped to it with Object Read & Write permissions. `PDF_PREFIX` defaults to `pdfs/`. Both document formats use this prefix. Existing PDF object keys retain their paths.
 
 `POST /api/v1/documents/import` accepts a raw PDF or EPUB body up to 100 MiB with `filename`, an `import_id` UUID, and optional repeated `tags` query parameters. Reuse the import ID when retrying the same file. The shared document quota is 5 GB per account, separate from the article body quota. A file in Trash counts until its R2 deletion succeeds. SQLite backups include document metadata and object keys. Back up the R2 files separately to recover files after permanent deletion.
+
+### Ask AI on Mac
+
+Open **Settings → AI** or click **Ask AI** (sparkles) in a reader toolbar. Choose Codex CLI or Codex App Server and sign in with `codex login` if needed. Claude Code detection is informational only.
+
+Attach the saved article, a PDF page or range, the current EPUB section, selected text, or a clipboard image. Article context comes from the saved Reader view. The original website is excluded. Click a source to preview it. Choose **Summarise**, **Extract Text**, or type a question and press **⌘Return**. Click a source under an answer to return to its location. The panel overlays narrow readers. To change a selection, close the panel and reopen it.
+
+Sending shares attached content, the question and included history with OpenAI using your ChatGPT subscription. **Stop** cancels an active request. Closing the panel preserves the session. Leaving the document cancels pending work.
+
+Chats and attached snapshots are unencrypted local files in **AI Chats**, separate from offline copies and scoped by backend, account, library and document. Delete chats from the history menu. Encrypted PDFs use temporary sessions.
 
 The Mac EPUB reader bundles epub.js 0.3.93 and JSZip 3.10.1 with their licenses in `Sources/DrishiFeed/EPUB/vendor`. Run `swift apps/macos/Tests/EPUBWorkflow.swift` from the repository root on macOS to exercise the reader with a local book.
 

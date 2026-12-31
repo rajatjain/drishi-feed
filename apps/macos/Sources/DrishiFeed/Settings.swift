@@ -1,4 +1,5 @@
 import SwiftUI
+import DrishiAIUI
 
 struct BasketSettings: View {
     @Environment(\.usesBasketGlass) private var usesGlass
@@ -79,6 +80,8 @@ struct BasketSettings: View {
                     Text("Automatically mark as read after \(autoReadDelay) seconds")
                 }
             }.formStyle(.grouped)
+        case .ai:
+            AISettings()
         case .storage:
             Form {
                 Section("Offline Storage") {

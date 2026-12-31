@@ -32,6 +32,7 @@ final class BasketStore {
     @ObservationIgnored private var needsSignIn = false
     @ObservationIgnored private(set) var epubFileCache: EPUBFileCache?
     @ObservationIgnored private var disk: Disk?
+    var aiDirectory: URL? { disk?.directory.appending(path: "AI Chats", directoryHint: .isDirectory) }
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var needsSync = false
     @ObservationIgnored private var offlineTask: Task<Void, Never>?

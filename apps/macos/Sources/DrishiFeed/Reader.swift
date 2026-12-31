@@ -1,5 +1,7 @@
 import AppKit
 import SwiftUI
+import DrishiAI
+import DrishiAIUI
 import WebKit
 
 enum AutoReadPreference {
@@ -53,6 +55,7 @@ struct ReadingPreferences {
 }
 
 struct ReaderPage: NSViewRepresentable {
+    let aiContext: ArticleAIContext
     let articleID: String
     let body: String
     let style: BasketStyle
@@ -88,6 +91,7 @@ struct ReaderPage: NSViewRepresentable {
             source: ArticleSelection.actionScript, injectionTime: .atDocumentEnd,
             forMainFrameOnly: true, in: .defaultClient))
         let view = WKWebView(frame: .zero, configuration: configuration)
+        aiContext.view = view
         view.navigationDelegate = context.coordinator
         return view
     }
@@ -444,6 +448,8 @@ enum ArticleSelection {
 }
 
 struct ArticleReader: View {
+    @BasketState private var aiContext = ArticleAIContext()
+    @BasketState private var askingAI = false
     @Environment(BasketStore.self) private var store
     @Environment(\.basketStyle) private var style
     let article: Article
@@ -515,6 +521,18 @@ struct ArticleReader: View {
                     refreshProgress
                 }
             }
+            .modifier(FeedAI(presented: $askingAI, article: article, options: [
+                AIContextOption("Saved Article", icon: "doc.text") { [aiContext] in
+                    try await aiContext.source(selection: false)
+                },
+                AIContextOption("Selected Text", icon: "text.cursor") { [aiContext] in
+                    try await aiContext.source(selection: true)
+                }
+            ], jump: { [aiContext, $preferredMode, $askingAI] locator in
+                $preferredMode.wrappedValue = .reader
+                $askingAI.wrappedValue = false
+                aiContext.jump(locator)
+            }))
         }
         .anchorPreference(key: ArticleImageReaderBounds.self, value: .bounds) { $0 }
         .background { ReaderEscapeShortcut(escape: escape) }
@@ -586,7 +604,7 @@ struct ArticleReader: View {
             .padding(.top, 14).padding(.bottom, 12)
             .readerColumn(width: preferences.columnWidth)
             if let html {
-                ReaderPage(articleID: article.id, body: html, style: style, preferences: preferences,
+                ReaderPage(aiContext: aiContext, articleID: article.id, body: html, style: style, preferences: preferences,
                            linkedFeeds: linkedFeeds, subscribe: subscribeToLinkedFeed,
                            highlights: (store.library.highlights ?? [:]).values.filter { $0.article_id == article.id }.sorted { $0.id < $1.id },
                            targetHighlight: highlight,
@@ -730,6 +748,7 @@ struct ArticleReader: View {
 
     private var readingTools: some View {
         HStack(spacing: 3) {
+            toolbarButton("Ask AI", icon: "sparkles", active: askingAI) { askingAI.toggle() }
             toolbarButton("Reading appearance", name: "Appearance", icon: "textformat", tooltipAlignment: .bottomLeading) { options.toggle() }
                 .popover(isPresented: $options) { appearanceOptions }
             toolbarButton(isFocused ? "Exit Focus Mode" : "Enter Focus Mode",

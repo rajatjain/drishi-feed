@@ -1,8 +1,11 @@
 import AppKit
 import PDFKit
 import SwiftUI
+import DrishiAI
+import DrishiAIUI
 
 struct PDFReader: View {
+    @BasketState private var askingAI = false
     @Environment(BasketStore.self) private var store
     @Environment(\.basketStyle) private var style
     let article: Article
@@ -40,7 +43,8 @@ struct PDFReader: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            readerContent
+            VStack(spacing: 0) { readerContent }
+                .modifier(aiPanel)
         }
         .task(id: LoadKey(retry: retry, pending: article.pdf?.deletion_pending, online: article.pdf?.source != "link" && store.canUseAPI)) {
             await load()
@@ -76,6 +80,31 @@ struct PDFReader: View {
                 store.change(Mutation(articleID: article.id, tags: tags))
             }
         }
+    }
+
+    private var aiPanel: FeedAI {
+        let controller = reader
+        let pages = AIPageContext(current: { controller.page }, count: { controller.document?.pageCount ?? 0 }) {
+            first, last in
+            guard let document = controller.document else { throw AIError("Open the PDF first.") }
+            let source = try await AIPageContext.pageSource(document, box: .cropBox, first: first, last: last)
+            guard document === controller.document else { throw AIError("The PDF changed. Select the pages again.") }
+            return source
+        }
+        return FeedAI(presented: $askingAI, article: article,
+                      canSave: { controller.document?.isEncrypted == false }, pages: pages, options: [
+            AIContextOption("Selected Text", icon: "text.cursor") {
+                guard let selection = controller.view?.currentSelection, let text = selection.string,
+                      let page = selection.pages.first, let document = controller.document else {
+                    throw AIError("Select text in the PDF first.")
+                }
+                let number = document.index(for: page) + 1
+                return Source(label: "Selection · p. \(number)", locator: String(number), text: text)
+            }
+        ], jump: { [$askingAI] locator in
+            $askingAI.wrappedValue = false
+            if let number = Int(locator) { controller.go(to: number) }
+        })
     }
 
     @ViewBuilder private var readerContent: some View {
@@ -179,6 +208,7 @@ struct PDFReader: View {
     private var documentActions: some View {
         HStack(spacing: 3) {
             if reader.document != nil && article.pdf?.deletion_pending != true {
+                PDFToolbarButton(title: "Ask AI", icon: "sparkles", active: askingAI) { askingAI.toggle() }
                 PDFToolbarButton(title: "Find in PDF (⌘F)", icon: "magnifyingglass", active: finding, action: showFind)
                     .keyboardShortcut("f")
                 Divider().frame(height: 15).padding(.horizontal, 2)

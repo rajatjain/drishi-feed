@@ -1,15 +1,16 @@
 import SwiftUI
 
 enum BasketSettingsTab: String, CaseIterable, Identifiable {
-    case connection, appearance, reading, storage, diagnostics
+    case connection, appearance, reading, ai, storage, diagnostics
 
     var id: Self { self }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .ai ? "AI" : rawValue.capitalized }
     var icon: String {
         switch self {
         case .connection: "network"
         case .appearance: "paintpalette"
         case .reading: "book"
+        case .ai: "sparkles"
         case .storage: "internaldrive"
         case .diagnostics: "list.bullet.rectangle"
         }
