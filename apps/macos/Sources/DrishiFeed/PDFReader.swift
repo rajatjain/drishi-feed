@@ -405,7 +405,7 @@ struct PDFReader: View {
     }
 }
 
-private struct PDFCanvas: NSViewRepresentable {
+struct PDFCanvas: NSViewRepresentable {
     @Environment(\.basketStyle) private var style
     let reader: PDFReaderController
     let canMark: Bool
@@ -417,7 +417,7 @@ private struct PDFCanvas: NSViewRepresentable {
         view.displayBox = .cropBox
         view.autoScales = true
         view.pageBreakMargins = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        view.geometryChanged = { [weak reader] in reader?.layoutChanged() }
+        view.geometryChanged = { [weak reader] in reader?.viewportChanged() }
         reader.attach(view)
         return view
     }
@@ -428,7 +428,7 @@ private struct PDFCanvas: NSViewRepresentable {
     }
 }
 
-private final class AnnotatablePDFView: PDFView {
+final class AnnotatablePDFView: PDFView {
     var mark: ((Highlight.Mark) -> Void)?
     var geometryChanged: (() -> Void)?
 
@@ -732,7 +732,24 @@ final class PDFReaderController: NSObject {
         let fitWidth = (size.width - view.pageBreakMargins.left - view.pageBreakMargins.right) / dimensions.width
         let fitHeight = (size.height - view.pageBreakMargins.top - view.pageBreakMargins.bottom) / dimensions.height
         let scale = min(fitWidth, fitHeight)
-        view.scaleFactor = min(max(scale, view.minScaleFactor), view.maxScaleFactor)
+        // PDFKit resets its minimum when enabling autoScales. Large scans in
+        // a narrow split can require less than the default 10 percent.
+        if scale < view.minScaleFactor { view.minScaleFactor = scale }
+        view.scaleFactor = min(scale, view.maxScaleFactor)
+        guard let scroll = view.documentView?.enclosingScrollView else { return }
+        let clip = scroll.contentView
+        let target = clip.convert(view.convert(bounds, from: page), from: view)
+        var visible = clip.bounds
+        visible.origin = CGPoint(x: target.midX - visible.width / 2, y: target.midY - visible.height / 2)
+        clip.scroll(to: clip.constrainBoundsRect(visible).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    fileprivate func viewportChanged() {
+        // Fit the PDF in the same layout pass as the divider. Overlay updates
+        // can still be coalesced on the next turn of the main run loop.
+        if observingPosition, fitMode == .page, let view { applyFit(to: view) }
+        layoutChanged()
     }
 
     @objc func layoutChanged() {
