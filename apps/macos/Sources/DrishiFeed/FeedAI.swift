@@ -3,6 +3,17 @@ import DrishiAIUI
 import SwiftUI
 import WebKit
 
+private struct AskAboutSelectionKey: EnvironmentKey {
+    static let defaultValue: @MainActor (Source) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var askAboutSelection: @MainActor (Source) -> Void {
+        get { self[AskAboutSelectionKey.self] }
+        set { self[AskAboutSelectionKey.self] = newValue }
+    }
+}
+
 /// Keep the reader mounted while opening the side panel so its selection survives.
 struct FeedAI: ViewModifier {
     @Environment(BasketStore.self) private var store
@@ -10,27 +21,42 @@ struct FeedAI: ViewModifier {
     let article: Article
     var canSave: () -> Bool = { true }
     var pages: AIPageContext?
+    let automatic: AIChat.AutomaticSource
+    let position: String
+    let hasSelection: Bool
     let options: [AIContextOption]
     var jump: (String) -> Void = { _ in }
     @BasketState private var chat: AIChat?
 
     func body(content: Content) -> some View {
         FeedAISplit(presented: presented && chat != nil) {
-            content
+            content.environment(\.askAboutSelection) { source in
+                session().attach(source)
+                presented = true
+            }
         } sidebar: {
             if let chat {
                 AISidebar(chat: chat) { presented = false }.modifier(FeedAIStyle(sidebar: true))
             }
         }
         .onChange(of: presented, initial: true) {
-            guard presented, chat == nil else { return }
-            let directory = store.aiDirectory
-            chat = AIChat(directory: directory ?? .temporaryDirectory,
-                          key: "\(store.library.libraryID ?? "")/\(article.id)",
-                          canSave: { [canSave] in directory != nil && canSave() },
-                          pages: pages, options: options, jump: jump)
+            if presented { session().refreshContext(checkSelection: hasSelection) }
+        }
+        .onChange(of: position) {
+            if presented { chat?.refreshContext() }
         }
         .onDisappear { chat?.stop() }
+    }
+
+    private func session() -> AIChat {
+        if let chat { return chat }
+        let directory = store.aiDirectory
+        let session = AIChat(directory: directory ?? .temporaryDirectory,
+                             key: "\(store.library.libraryID ?? "")/\(article.id)",
+                             canSave: { [canSave] in directory != nil && canSave() },
+                             pages: pages, options: options, automatic: automatic, jump: jump)
+        chat = session
+        return session
     }
 }
 
@@ -49,52 +75,22 @@ struct FeedAIStyle: ViewModifier {
     }
 }
 
-struct FeedAISplit<Content: View, Sidebar: View>: View {
-    let presented: Bool
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let sidebar: () -> Sidebar
-    @AppStorage(AISidebarDivider.preferenceKey) private var preferredWidth = 0.0
+typealias FeedAISplit = AISidebarSplit
 
-    var body: some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.width < 680
-            let limits = AISidebarDivider.limits(for: proxy.size.width)
-            let preferred = preferredWidth > 0 ? preferredWidth : min(400, proxy.size.width * 0.45)
-            let width = compact ? proxy.size.width : min(limits.upperBound, max(limits.lowerBound, preferred))
-            ZStack(alignment: .trailing) {
-                content()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.trailing, presented && !compact ? width : 0)
-                    .accessibilityHidden(presented && compact)
-                if presented {
-                    sidebar()
-                        .frame(width: width)
-                    if !compact {
-                        FeedAIDivider(width: width, available: proxy.size.width, preferredWidth: $preferredWidth)
-                            .frame(width: AISidebarDivider.hitWidth, height: proxy.size.height)
-                            .padding(.trailing, width - AISidebarDivider.hitWidth / 2)
-                    }
-                }
-            }
-        }
+@MainActor @Observable final class ArticleAIContext {
+    var selectionBounds: CGRect?
+    var revision = 0
+    @ObservationIgnored weak var view: WKWebView?
+
+    func highlightSelection() {
+        view?.callAsyncJavaScript("window.drishiHighlightSelection?.()", arguments: [:],
+                                  in: nil, in: .defaultClient, completionHandler: nil)
     }
-}
 
-private struct FeedAIDivider: NSViewRepresentable {
-    let width: CGFloat
-    let available: CGFloat
-    @Binding var preferredWidth: Double
-
-    func makeNSView(context: Context) -> AISidebarDivider { AISidebarDivider(frame: .zero) }
-
-    func updateNSView(_ divider: AISidebarDivider, context: Context) {
-        divider.dimensions = { (width, available) }
-        divider.resize = { preferredWidth = $0 }
+    func clearSelection() {
+        view?.callAsyncJavaScript("window.getSelection().removeAllRanges()", arguments: [:],
+                                  in: nil, in: .defaultClient, completionHandler: nil)
     }
-}
-
-@MainActor final class ArticleAIContext {
-    weak var view: WKWebView?
 
     func jump(_ locator: String) {
         guard let offset = Int(locator), offset >= 0 else { return }
@@ -108,7 +104,13 @@ private struct FeedAIDivider: NSViewRepresentable {
             """, arguments: ["offset": offset], in: nil, in: .defaultClient, completionHandler: nil)
     }
 
-    func source(selection: Bool) async throws -> Source {
+    func automaticSource(title: String, detail: String) async throws -> Source {
+        let source = try await source(selection: false, preferSelection: true)
+        if source.label == "Selected text" { return source }
+        return source.titled(.init(title: title, detail: detail, symbol: "newspaper", article: true))
+    }
+
+    func source(selection: Bool, preferSelection: Bool = false) async throws -> Source {
         guard let view else { throw AIError("Open a saved article in Reader mode first.") }
         let script = """
             const article = document.querySelector('article');
@@ -117,26 +119,27 @@ private struct FeedAIDivider: NSViewRepresentable {
             const range = document.createRange();
             range.selectNodeContents(article);
             if (footer && article.contains(footer)) range.setEndBefore(footer);
-            if (!selection) {
+            const selected = window.getSelection();
+            const useSelection = selection || (preferSelection && selected.rangeCount && !selected.isCollapsed);
+            if (!useSelection) {
                 const copy = range.cloneContents();
                 copy.querySelectorAll('button, script, style, [hidden]').forEach(el => el.remove());
                 copy.querySelectorAll('p, li, br, div, h1, h2, h3, h4, pre').forEach(el => el.after('\\n'));
                 return { text: copy.textContent.trim(), locator: "0" };
             }
-            const selected = window.getSelection();
             if (!selected.rangeCount || selected.isCollapsed) return '';
             const part = selected.getRangeAt(0);
             if (!range.isPointInRange(part.startContainer, part.startOffset) ||
                 !range.isPointInRange(part.endContainer, part.endOffset)) return null;
             range.setEnd(part.startContainer, part.startOffset);
-            return { text: selected.toString().trim(), locator: String(range.toString().length) };
+            return { selected: "yes", text: selected.toString().trim(), locator: String(range.toString().length) };
             """
-        let result = try await view.callAsyncJavaScript(script, arguments: ["selection": selection],
+        let result = try await view.callAsyncJavaScript(script, arguments: ["selection": selection, "preferSelection": preferSelection],
                                                        in: nil, contentWorld: .defaultClient)
         guard let source = result as? [String: String], let text = source["text"], !text.isEmpty,
               let locator = source["locator"] else {
             throw AIError(selection ? "Select text in the saved article first." : "No saved article text is available.")
         }
-        return Source(label: selection ? "Selected text" : "Saved article", locator: locator, text: text)
+        return Source(label: source["selected"] != nil ? "Selected text" : "Saved article", locator: locator, text: text)
     }
 }

@@ -67,13 +67,15 @@ struct EPUBReader: View {
                         }
                     }
                 }
-                .modifier(FeedAI(presented: $askingAI, article: article, options: [
+                .modifier(FeedAI(presented: $askingAI, article: article, automatic: { [reader, title = article.title] in
+                    if reader.selection != nil { return try reader.selectionSource() }
+                    return try await reader.visiblePage(title: title)
+                }, position: reader.pageKey, hasSelection: reader.selection != nil, options: [
                     AIContextOption("Current Section", icon: "book") { [reader] in
                         try await reader.sectionSource()
                     },
                     AIContextOption("Selected Text", icon: "text.cursor") { [reader] in
-                        guard let selection = reader.selection else { throw AIError("Select text in the book first.") }
-                        return Source(label: "Selected text", locator: selection.cfi, text: selection.quote)
+                        try reader.selectionSource()
                     }
                 ], jump: { [reader, $askingAI] locator in
                     $askingAI.wrappedValue = false
@@ -117,7 +119,11 @@ struct EPUBReader: View {
     private var canvas: some View {
         EPUBCanvas(reader: reader, scheme: style.scheme)
             .overlay {
-                PDFPageOverlays(selection: canMark ? reader.selection?.rect : nil, matches: [], mark: save)
+                SelectionOverlay(selection: reader.selection?.rect, marks: canMark ? [.highlight, .underline] : [], mark: save) {
+                    let source = try reader.selectionSource()
+                    reader.call("clearSelection")
+                    return source
+                }
             }
             .overlay {
                 if let problem = reader.loadError {
@@ -291,6 +297,7 @@ private final class EPUBController: NSObject, WKScriptMessageHandler, WKNavigati
     var progress = 0.0
     var location = 0
     var totalLocations = 0
+    var pageKey = ""
     var displayPage = 0
     var displayTotal = 0
     var chapterPages = true
@@ -320,6 +327,19 @@ private final class EPUBController: NSObject, WKScriptMessageHandler, WKNavigati
         positionTask = nil
         if let pendingPosition { onPosition?(pendingPosition) }
         pendingPosition = nil
+    }
+
+    func selectionSource() throws -> Source {
+        guard let selection else { throw AIError("Select text in the book first.") }
+        return Source(label: "Selected text", locator: selection.cfi, text: selection.quote)
+    }
+
+    func visiblePage(title: String) async throws -> Source {
+        let number = chapter + 1
+        let paged = chapterPages && displayPage > 0 && displayTotal > 0
+        let location = paged ? "Ch. \(number) · p. \(displayPage)" : "Ch. \(number) · \(Int(progress * 100))%"
+        let detail = paged ? "Chapter \(number) · Page \(displayPage) of \(displayTotal)" : "Chapter \(number) · Visible page"
+        return try await AIPageContext.epubPage(in: webView, title: title, location: location, detail: detail)
     }
 
     func sectionSource() async throws -> Source {
@@ -359,6 +379,7 @@ private final class EPUBController: NSObject, WKScriptMessageHandler, WKNavigati
             displayPage = data["displayPage"] as? Int ?? 0
             displayTotal = data["displayTotal"] as? Int ?? 0
             chapterPages = data["chapterPages"] as? Bool ?? true
+            pageKey = "\(cfi)-\(displayPage)-\(displayTotal)"
             queuePosition(.init(cfi: cfi, page: page, offset: progress, document_revision: revision,
                               updated_at: Int(Date().timeIntervalSince1970 * 1000)))
         case "selection":

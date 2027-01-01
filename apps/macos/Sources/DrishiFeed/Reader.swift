@@ -75,6 +75,7 @@ struct ReaderPage: NSViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "articleSelection")
         configuration.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "articleHighlight")
         configuration.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: ReaderCodeBlock.copyHandler)
         configuration.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: ArticleImage.handler)
@@ -92,11 +93,13 @@ struct ReaderPage: NSViewRepresentable {
             forMainFrameOnly: true, in: .defaultClient))
         let view = WKWebView(frame: .zero, configuration: configuration)
         aiContext.view = view
+        context.coordinator.aiContext = aiContext
         view.navigationDelegate = context.coordinator
         return view
     }
 
     static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "articleSelection", contentWorld: .defaultClient)
         view.configuration.userContentController.removeScriptMessageHandler(forName: "articleHighlight", contentWorld: .defaultClient)
         view.configuration.userContentController.removeScriptMessageHandler(forName: ReaderCodeBlock.copyHandler, contentWorld: .defaultClient)
         view.configuration.userContentController.removeScriptMessageHandler(forName: ArticleImage.handler, contentWorld: .defaultClient)
@@ -135,12 +138,6 @@ struct ReaderPage: NSViewRepresentable {
         ::highlight(drishi-feed) { background-color: #ffe873; color: #202020; }
         ::highlight(drishi-feed-selection) { background-color: \(style.css(style.palette.selection)); color: #252924; }
         article.text-selection::selection, article.text-selection *::selection { background-color: transparent; color: inherit; }
-        #selection-highlight { position: fixed; z-index: 1; padding: 5px \(BasketTokens.spacing)px;
-                               border: 1px solid \(style.css(BasketTokens.line));
-                               border-radius: \(BasketTokens.radius)px; white-space: nowrap;
-                               font: 500 \(BasketTokens.bodySize)px -apple-system, sans-serif;
-                               background: \(style.css(BasketTokens.surface)); color: \(style.css(style.accentPair)); }
-        #selection-highlight:hover { background: \(style.css(BasketTokens.subtle)); }
         img { max-width: 100%; height: auto; }
         img[src] { cursor: zoom-in; }
         \(ReaderCodeBlock.css(style: style))
@@ -167,7 +164,7 @@ struct ReaderPage: NSViewRepresentable {
         #linked-feeds a:hover { text-decoration: underline; }
         </style></head><body><article>\(body)<details id="linked-feeds" hidden>
         <summary></summary><ul></ul></details></article>
-        <button id="selection-highlight" type="button" hidden>Highlight</button></body></html>
+        </body></html>
         """
         if context.coordinator.html != html {
             context.coordinator.html = html
@@ -175,10 +172,8 @@ struct ReaderPage: NSViewRepresentable {
             context.coordinator.renderedIDs = nil
             context.coordinator.renderedHighlights = nil
             context.coordinator.renderedTarget = nil
-            context.coordinator.highlightEnabled = nil
             context.coordinator.pendingNavigation = view.loadHTMLString(html, baseURL: nil)
         } else {
-            context.coordinator.updateHighlightAvailability(in: view)
             context.coordinator.updateFooter(in: view)
             context.coordinator.updateHighlights(in: view)
         }
@@ -197,7 +192,7 @@ struct ReaderPage: NSViewRepresentable {
         var renderedHighlights: [String]?
         var renderedTarget: String?
         var canHighlight = false
-        var highlightEnabled: Bool?
+        weak var aiContext: ArticleAIContext?
         var saveHighlight: ((String, Highlight.Anchor) -> Void)?
         var showImage: ((ArticleImage, @escaping () -> Void) -> Void)?
         var pendingNavigation: WKNavigation?
@@ -205,7 +200,8 @@ struct ReaderPage: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard navigation == pendingNavigation else { return }
             loaded = true
-            updateHighlightAvailability(in: webView)
+            aiContext?.selectionBounds = nil
+            aiContext?.revision += 1
             updateFooter(in: webView)
             if case .article(let id, let position) = restartReader?.pending, id == articleID {
                 restartReader?.pending = nil
@@ -214,13 +210,6 @@ struct ReaderPage: NSViewRepresentable {
             } else {
                 updateHighlights(in: webView)
             }
-        }
-
-        func updateHighlightAvailability(in webView: WKWebView) {
-            guard loaded, highlightEnabled != canHighlight else { return }
-            highlightEnabled = canHighlight
-            webView.callAsyncJavaScript("window.drishiFeedHighlightEnabled?.(enabled);",
-                arguments: ["enabled": canHighlight], in: nil, in: .defaultClient, completionHandler: nil)
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -240,6 +229,14 @@ struct ReaderPage: NSViewRepresentable {
                 return
             }
 
+            if message.name == "articleSelection" {
+                guard let rect = message.body as? [Double], rect.count == 4 else {
+                    aiContext?.selectionBounds = nil
+                    return
+                }
+                aiContext?.selectionBounds = CGRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3])
+                return
+            }
             guard message.name == "articleHighlight", canHighlight,
                   let selection = message.body as? [String: String], let quote = selection["quote"],
                   !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -336,6 +333,20 @@ struct ReaderPage: NSViewRepresentable {
     }
 }
 
+struct ArticleSelectionTools: View {
+    let context: ArticleAIContext
+    let canHighlight: Bool
+
+    var body: some View {
+        SelectionOverlay(selection: context.selectionBounds, marks: canHighlight ? [.highlight] : [],
+                         mark: { _ in context.highlightSelection() }) {
+            let source = try await context.source(selection: true)
+            context.clearSelection()
+            return source
+        }
+    }
+}
+
 enum ArticleSelection {
     static let textIndex = """
         const article = document.querySelector('article');
@@ -355,10 +366,8 @@ enum ArticleSelection {
     static let actionScript = """
         (() => {
         const articleBody = document.querySelector('article');
-        const button = document.getElementById('selection-highlight');
-        if (!articleBody || !button) return;
+        if (!articleBody) return;
         const footer = document.getElementById('linked-feeds');
-        let enabled = false;
         let selectedRange;
 
         function paintSelection(range) {
@@ -401,34 +410,27 @@ enum ArticleSelection {
                     textRange = range;
                 }
             }
-            selectedRange = enabled ? textRange?.cloneRange() : undefined;
+            selectedRange = textRange?.cloneRange();
             paintSelection(textRange);
             position();
         }
+        let visible = false;
         function position() {
-            const lines = selectedRange ? Array.from(selectedRange.getClientRects()).filter(rect => rect.width > 0) : [];
-            const first = lines[0], last = lines.at(-1);
-            button.hidden = !first || last.bottom <= 0 || first.top >= window.innerHeight;
-            if (button.hidden) return;
-            const inset = 6;
-            const above = first.top - button.offsetHeight - inset;
-            const fitsAbove = above >= inset;
-            const anchor = fitsAbove ? first : last;
-            const left = anchor.left + (anchor.width - button.offsetWidth) / 2;
-            button.style.left = `${Math.max(inset, Math.min(left, window.innerWidth - button.offsetWidth - inset))}px`;
-            const below = last.bottom + inset;
-            button.style.top = `${fitsAbove ? above : Math.min(below, window.innerHeight - button.offsetHeight - inset)}px`;
+            if (!selectedRange && !visible) return;
+            const line = selectedRange && Array.from(selectedRange.getClientRects()).find(
+                rect => rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight);
+            visible = !!line;
+            window.webkit.messageHandlers.articleSelection.postMessage(
+                line ? [line.left, line.top, line.width, line.height] : []);
         }
-        window.drishiFeedHighlightEnabled = value => { enabled = value; update(); };
         document.addEventListener('selectionchange', update);
         window.addEventListener('scroll', position, true);
         window.addEventListener('resize', position);
         window.addEventListener('load', position);
         new ResizeObserver(position).observe(articleBody);
-        button.addEventListener('mousedown', event => event.preventDefault());
-        button.addEventListener('click', () => {
+        window.drishiHighlightSelection = () => {
             const range = selectedRange;
-            if (!enabled || !range || !articleBody.contains(range.commonAncestorContainer)) return;
+            if (!range || !articleBody.contains(range.commonAncestorContainer)) return;
             \(textIndex)
             const selected = nodes.filter(entry => range.intersectsNode(entry.node));
             if (!selected.length) return;
@@ -442,7 +444,7 @@ enum ArticleSelection {
             });
             window.getSelection().removeAllRanges();
             update();
-        });
+        };
         })();
         """
 }
@@ -522,7 +524,11 @@ struct ArticleReader: View {
                     refreshProgress
                 }
             }
-            .modifier(FeedAI(presented: $askingAI, article: article, options: [
+            .modifier(FeedAI(presented: $askingAI, article: article, automatic: { [aiContext, article, recommendation] in
+                let minutes = recommendation?.minutes ?? article.word_count.map { max(1, Int((Double($0) / 150).rounded())) }
+                let detail = article.source + " · Full article" + (minutes.map { " · \($0) min read" } ?? "")
+                return try await aiContext.automaticSource(title: article.title, detail: detail)
+            }, position: String(aiContext.revision), hasSelection: aiContext.selectionBounds != nil, options: [
                 AIContextOption("Saved Article", icon: "doc.text") { [aiContext] in
                     try await aiContext.source(selection: false)
                 },
@@ -605,12 +611,14 @@ struct ArticleReader: View {
             .padding(.top, 14).padding(.bottom, 12)
             .readerColumn(width: preferences.columnWidth)
             if let html {
+                let canHighlight = store.canUseAPI && article.location != "trash" && !savingHighlight
                 ReaderPage(aiContext: aiContext, articleID: article.id, body: html, style: style, preferences: preferences,
                            linkedFeeds: linkedFeeds, subscribe: subscribeToLinkedFeed,
                            highlights: (store.library.highlights ?? [:]).values.filter { $0.article_id == article.id }.sorted { $0.id < $1.id },
                            targetHighlight: highlight,
-                           canHighlight: store.canUseAPI && article.location != "trash" && !savingHighlight,
+                           canHighlight: canHighlight,
                            saveHighlight: saveSelectedHighlight, showImage: showImage, restartReader: restartReader)
+                    .overlay { ArticleSelectionTools(context: aiContext, canHighlight: canHighlight) }
             } else {
                 VStack(alignment: .leading, spacing: BasketTokens.spacing) {
                     Text(availability).foregroundStyle(style.color(BasketTokens.muted))

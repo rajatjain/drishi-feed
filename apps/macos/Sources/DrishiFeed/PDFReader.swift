@@ -92,14 +92,15 @@ struct PDFReader: View {
         }
         @Bindable var panel = controller
         return FeedAI(presented: $panel.askingAI, article: article,
-                      canSave: { controller.document?.isEncrypted == false }, pages: pages, options: [
+                      canSave: { controller.document?.isEncrypted == false }, pages: pages,
+                      automatic: { [title = article.title] in
+            if let selection = controller.view?.currentSelection, selection.string?.isEmpty == false {
+                return try AIPageContext.selectionSource(selection, in: controller.document)
+            }
+            return try await pages.currentSource(title: title)
+        }, position: String(controller.page), hasSelection: controller.selectionBounds != nil, options: [
             AIContextOption("Selected Text", icon: "text.cursor") {
-                guard let selection = controller.view?.currentSelection, let text = selection.string,
-                      let page = selection.pages.first, let document = controller.document else {
-                    throw AIError("Select text in the PDF first.")
-                }
-                let number = document.index(for: page) + 1
-                return Source(label: "Selection · p. \(number)", locator: String(number), text: text)
+                try AIPageContext.selectionSource(controller.view?.currentSelection, in: controller.document)
             }
         ], jump: { locator in
             controller.askingAI = false
@@ -273,7 +274,12 @@ struct PDFReader: View {
         PDFCanvas(reader: reader, canMark: canMark, mark: save)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
-                PDFPageOverlays(selection: canMark ? reader.selectionBounds : nil, matches: reader.matchBounds, mark: save)
+                SelectionOverlay(selection: reader.selectionBounds, matches: reader.matchBounds,
+                                 marks: canMark ? [.highlight, .underline] : [], mark: save) {
+                    let source = try AIPageContext.selectionSource(reader.view?.currentSelection, in: reader.document)
+                    reader.view?.clearSelection()
+                    return source
+                }
             }
             .overlay(alignment: .bottom) {
                 if isFocused {
