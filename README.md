@@ -161,7 +161,11 @@ A new chat automatically uses the full saved article, current PDF page or visibl
 
 Drag the left edge of Ask AI to resize it. The app remembers your preferred width. Double-click the divider to restore automatic sizing. For PDFs, **Fit page** shows one page at a time while Ask AI is open. Closing the panel or leaving Fit page restores continuous scrolling.
 
-Attach the saved article, a PDF page or range, the current EPUB section, selected text, or a clipboard image. Article context comes from the saved Reader view. The original website is excluded. Click a source to preview it. Choose **Summarise**, **Extract Text**, or type a question and press **⌘Return**. Click a source under an answer to return to its location. The panel overlays narrow readers.
+Select text in a saved article, PDF or EPUB and click **Ask AI** in the floating toolbar to attach the passage without sending it. Press Return to send or Shift-Return for a new line. Three backticks open a code block where Return inserts a line break. Type three more backticks to exit or press ⌘Return to send from inside the block. Surround inline code with single backticks.
+
+Choose **Brief** or **Detailed** beside Send or in AI Settings. The app remembers the choice for questions and summaries. Extract Text always requests the full transcription.
+
+Attach the saved article, a PDF page or range, the current EPUB section, selected text, or a clipboard image. Article context comes from the saved Reader view. The original website is excluded. Click a source to preview it. Choose **Summarise**, **Extract Text**, or type a question and press **Return**. Click a source under an answer to return to its location. The panel overlays narrow readers.
 
 Sending shares attached content, the question and included history with OpenAI using your ChatGPT subscription. **Stop** cancels an active request. Closing the panel preserves the session. Leaving the document cancels pending work.
 
