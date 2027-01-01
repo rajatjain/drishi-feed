@@ -14,6 +14,8 @@ import nh3
 import trafilatura
 from lxml import etree, html
 
+from .publication import publication_dates
+
 TRACKERS = {"fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid"}
 MAX_RESPONSE = 5_000_000
 ARTICLE_TAGS = {
@@ -263,8 +265,9 @@ def trafilatura_html(data, tree, url):
     return body
 
 
-def extract(document):
-    tree = parse_html(document.data)
+def extract(document, tree=None):
+    if tree is None:
+        tree = parse_html(document.data)
     canonical = canonical_url(tree, document.url)
     title = clean_text(tree.findtext(".//title", ""))[:500]
     try:
@@ -283,7 +286,14 @@ def extract(document):
 
 def load_article(url, rss_body, *, fetch_document=fetch):
     document = fetch_document(url)
+    tree = parse_html(document.data)
+    dates = publication_dates(tree, document.url)
     if rss_body:
-        canonical = canonical_url(parse_html(document.data), document.url)
-        return document.url, canonical, "", None, None
-    return document.url, *extract(document)
+        return document.url, canonical_url(tree, document.url), "", None, None, dates
+    return document.url, *extract(document, tree), dates
+
+
+def load_publication(url, *, fetch_document=fetch):
+    document = fetch_document(url)
+    primary, fallback = publication_dates(parse_html(document.data), document.url)
+    return primary or fallback

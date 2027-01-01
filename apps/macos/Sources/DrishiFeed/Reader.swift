@@ -676,7 +676,7 @@ struct ArticleReader: View {
             HStack(spacing: 6) {
                 Text(article.source).fontWeight(.semibold).foregroundStyle(style.accent)
                 Text("·").accessibilityHidden(true)
-                Text(article.date, style: .date)
+                Text(article.displayDate()).help(article.dateHelp)
             }
             .font(.system(size: 11))
             .foregroundStyle(style.color(BasketTokens.muted))

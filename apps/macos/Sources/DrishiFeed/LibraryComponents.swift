@@ -127,7 +127,7 @@ struct ArticleRow: View {
                             .accessibilityLabel("Rating \(recommendation.formattedScore) out of ten")
                     } else {
                         Text("·").accessibilityHidden(true)
-                        Text(article.date, format: .dateTime.month(.abbreviated).day().year())
+                        Text(article.displayDate(compact: true)).help(article.dateHelp)
                             .lineLimit(1).fixedSize()
                     }
                     if let readingTime {

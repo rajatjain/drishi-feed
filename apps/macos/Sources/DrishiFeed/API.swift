@@ -38,6 +38,22 @@ struct Article: Codable, Identifiable {
     var reading_position: ReadingPosition?
 
     var date: Date { Date(timeIntervalSince1970: published_at ?? created_at) }
+    func displayDate(compact: Bool = false) -> String {
+        let fallback = published_at == nil && saved_at != nil && !isDocument
+        let value = fallback ? Date(timeIntervalSince1970: saved_at ?? created_at) : date
+        let label = value.formatted(date: compact ? .abbreviated : .long, time: .omitted)
+        return fallback ? "Saved " + label : label
+    }
+
+    var dateHelp: String {
+        var lines: [String] = []
+        if published_at != nil { lines.append("Published " + displayDate()) }
+        if let saved_at {
+            lines.append("Saved " + Date(timeIntervalSince1970: saved_at).formatted(date: .long, time: .omitted))
+        }
+        return lines.isEmpty ? "Added " + displayDate() : lines.joined(separator: "\n")
+    }
+
     var original: URL? { URL(string: url) }
     var source: String { original?.host() ?? "" }
     var isStarred: Bool { starred == true }

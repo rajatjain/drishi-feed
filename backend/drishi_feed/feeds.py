@@ -31,6 +31,11 @@ class Entry:
     author: str
     excerpt: str
     body: str
+    updated: int | None = None
+
+    @property
+    def sort_date(self):
+        return self.published or self.updated
 
 
 def link_url(base, value):
@@ -66,7 +71,8 @@ def feed_contents(document, feed):
         if key in seen:
             continue
         seen.add(key)
-        published = item.get("published_parsed") or item.get("updated_parsed")
+        published = item.get("published_parsed")
+        updated = None if published else item.get("updated_parsed")
         content = next((element.get("value", "") for element in item.get("content", [])
                         if element.get("type") in {"text/html", "application/xhtml+xml", "text/plain"}), "")
         body = safe_html(content, url) if content else ""
@@ -74,6 +80,7 @@ def feed_contents(document, feed):
             key, url, clean_text(item.get("title", ""))[:500] or url,
             timegm(published) if published else None, clean_text(item.get("author", ""))[:300],
             clean_text(item.get("summary", ""))[:1000], body if body and usable(body) else "",
+            timegm(updated) if updated else None,
         ))
     next_url = next((link_url(document.url, link.get("href")) for link in feed.feed.get("links", [])
                      if link.get("rel") == "next"), None)
@@ -352,7 +359,7 @@ def select_entries(pages, mode, known, *, today):
         found += len(entries)
         if index == 0:
             title, head = page_title, entries
-        entries.sort(key=lambda item: item.published or 0, reverse=True)
+        entries.sort(key=lambda item: item.sort_date or 0, reverse=True)
         for entry in entries:
             if entry.key in seen:
                 continue
@@ -360,10 +367,10 @@ def select_entries(pages, mode, known, *, today):
             if mode in {"initial", "older"} and len(candidates) >= 10:
                 return title, candidates, False, head, found, "batch_limit"
             if mode == "initial":
-                if entry.published is None:
+                if entry.sort_date is None:
                     skipped_history = True
                     continue
-                if entry.published < recent_since:
+                if entry.sort_date < recent_since:
                     return title, candidates, False, head, found, "age_cutoff"
             candidates.append(entry)
         if mode == "refresh":
@@ -454,8 +461,8 @@ def refresh(engine, config, feed_id, *, older=False, fetch_document=fetch, job_i
         date_floor = previous_newest if known else max(previous_newest or 0, last_checked or 0)
         entries = [
             item for item in entries if item.key in new_keys
-            or (item.published is not None and date_floor is not None
-                and (item.published >= date_floor if known else item.published > date_floor))
+            or (item.sort_date is not None and date_floor is not None
+                and (item.sort_date >= date_floor if known else item.sort_date > date_floor))
         ]
     with write(engine) as db:
         feed = db.get(Feed, feed_id)
@@ -465,7 +472,7 @@ def refresh(engine, config, feed_id, *, older=False, fetch_document=fetch, job_i
         if not older:
             default = int(get_setting(db, "feed_interval", config.feed_interval))
             feed.last_checked, feed.next_check = now(), now() + (feed.interval_minutes or default) * 60
-            dates = [item.published for item in head if item.published is not None]
+            dates = [item.sort_date for item in head if item.sort_date is not None]
             if dates:
                 feed.newest_at = max(dates + ([feed.newest_at] if feed.newest_at is not None else []))
         if history_end is not None:

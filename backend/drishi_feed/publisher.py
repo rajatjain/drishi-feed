@@ -62,6 +62,8 @@ class Budget:
 
 def work(operation, args):
     try:
+        if operation == "publication":
+            return ("ok", extraction.load_publication(*args)), b""
         if operation == "article":
             return ("ok", extraction.load_article(*args)), b""
         if operation not in {"fetch", "preview"}:

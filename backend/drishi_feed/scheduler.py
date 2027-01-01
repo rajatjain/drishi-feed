@@ -25,9 +25,9 @@ def process_article(engine, article_id, *, fetch_document=None, job_id=None, ref
 
     try:
         if fetch_document is None:
-            final_url, canonical, title, body, extractor = publisher.Budget().run("article", url, rss_body)
+            final_url, canonical, title, body, extractor, dates = publisher.Budget().run("article", url, rss_body)
         else:
-            final_url, canonical, title, body, extractor = extraction.load_article(
+            final_url, canonical, title, body, extractor, dates = extraction.load_article(
                 url, rss_body, fetch_document=fetch_document,
             )
     except extraction.DocumentResponse as error:
@@ -68,6 +68,8 @@ def process_article(engine, article_id, *, fetch_document=None, job_id=None, ref
         if refresh and not available:
             raise extraction.FetchError("The article is no longer available to refresh")
         if available:
+            primary, fallback = dates
+            article.published_at = primary or article.published_at or fallback
             if body and (refresh or article.extractor != "rss"):
                 stored = library.store_body(db, article, body, extractor)
                 if refresh and not stored:
@@ -81,6 +83,46 @@ def process_article(engine, article_id, *, fetch_document=None, job_id=None, ref
              "reader_status=%s elapsed_ms=%d", job_id, article_id, result_id, publisher_url(url),
              stored_extractor or extractor, status, (monotonic() - started) * 1000)
     return saved_account
+
+
+def queue_publication_backfill(engine):
+    # Commit the marker with the jobs so restarting resumes unfinished work.
+    with write(engine) as db:
+        key = "saved_publication_backfill_v1"
+        if get_setting(db, key, None):
+            return
+        ids = db.scalars(select(Article.id).where(
+            Article.saved_at.is_not(None), Article.published_at.is_(None),
+            Article.document_type == "article", Article.location != "trash",
+            Article.content_status != "cleared",
+        )).all()
+        for article_id in ids:
+            enqueue(db, "publication", article_id)
+        set_setting(db, key, "queued")
+
+
+def fill_publication(engine, article_id, fetch_document=None):
+    def eligible(article):
+        return (article and article.document_type == "article" and article.saved_at is not None
+                and article.published_at is None and article.location != "trash" and article.content_status != "cleared")
+
+    with Session(engine) as db:
+        article = db.get(Article, article_id)
+        if not eligible(article):
+            return
+        url = article.url
+    if fetch_document is None:
+        date = publisher.Budget().run("publication", url)
+    else:
+        date = extraction.load_publication(url, fetch_document=fetch_document)
+    if date is None:
+        return
+    with write(engine) as db:
+        article = db.get(Article, article_id)
+        if eligible(article) and article.url == url:
+            article.published_at = date
+            changed(db, article.account_id, "article", article.id)
+            return article.account_id
 
 
 def recover_jobs(engine):
@@ -112,6 +154,8 @@ def tick(engine, config, *, fetch_document=None, publish_saved=None):
         elif kind in {"extract", "reader_refresh"}:
             saved_account = process_article(engine, target, fetch_document=fetch_document, job_id=job_id,
                                             refresh=kind == "reader_refresh")
+        elif kind == "publication":
+            saved_account = fill_publication(engine, target, fetch_document)
         elif kind == "backup":
             backups.run_backup(engine, config, job_id=job_id)
         elif kind in {"pdf_delete", "pdf_cleanup"}:
@@ -121,7 +165,7 @@ def tick(engine, config, *, fetch_document=None, publish_saved=None):
     except Exception as error:
         error_type = type(error).__name__
         detail = str(error)[:1000] or error_type
-        access_refused = (kind == "extract" and isinstance(error, extraction.PublisherHTTPError)
+        access_refused = (kind in {"extract", "publication"} and isinstance(error, extraction.PublisherHTTPError)
                           and error.status in {401, 403})
         if kind in {"pdf_delete", "pdf_cleanup"}:
             retry_in = error.delay if isinstance(error, documents.CleanupDeferred) else min(60 * attempt, 3600)
@@ -179,6 +223,7 @@ def clean_expired(engine, config, moment):
 
 def run_worker(engine, config, stop: Event, publish_saved=None):
     recover_jobs(engine)
+    queue_publication_backfill(engine)
     cleaned_at = 0
     backfilling_word_counts = True
     while not stop.is_set():

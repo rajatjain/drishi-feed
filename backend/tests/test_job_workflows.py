@@ -842,3 +842,84 @@ def test_feed_categories_follow_subscription_and_import_workflow(library_backend
         assert all(db.get(Feed, feed_id).category_id is None for feed_id in feed_ids)
         assert db.scalar(select(FeedEntry.article_id).where(FeedEntry.feed_id == feed_ids[0]))
         assert db.get(Feed, feed_ids[0]).account_id == owner
+
+
+@pytest.mark.parametrize("markup, path, expected", [
+    ('<script type="application/ld+json">{"@graph":[{"@type":"BlogPosting","datePublished":"2022-07-07",'
+     '"dateModified":"2024-01-01"}]}</script><meta property="article:published_time" content="2023-02-01">', "/", "2022-07-07"),
+    ('<meta property="article:published_time" content="2023-04-02T19:00:00-06:00">', "/", "2023-04-03"),
+    ('<meta itemprop="datePublished" content="2023-03-02">', "/", "2023-03-02"),
+    ('<div>August 27, 2024</div><h1>Title</h1><p>In 2021 we started work.</p>', "/", "2024-08-27"),
+    ('<h1>Title</h1><p class="byline">By Jo <small>20 November 2024</small></p>', "/", "2024-11-20"),
+    ('<h1>Title</h1><time class="published" datetime="2023-03-02">Yesterday</time>', "/", "2023-03-02"),
+    ('<h1>Title</h1><p>Last updated <time datetime="2023-03-02">March 2, 2023</time></p>', "/", None),
+    ('<h1>Title</h1><p>On March 2, 2023, we met.</p><footer>© 2025</footer>', "/", None),
+    ('<meta property="article:modified_time" content="2022-01-01">', "/2021/07/08/post", "2021-07-08"),
+    ('<script type="application/ld+json">{bad</script>', "/2021-02-30-invalid", None),
+])
+def test_publication_evidence(markup, path, expected):
+    primary, fallback = extraction.publication_dates(extraction.parse_html(markup), "https://example.org" + path)
+    stamp = primary or fallback
+    assert (datetime.fromtimestamp(stamp, UTC).date().isoformat() if stamp else None) == expected
+
+
+def test_publication_backfill_preserves_saved_state(library_backend, publisher):
+    client, engine, config = library_backend
+    publisher.publish_article()
+    url = publisher.origin + ARTICLE
+    result = client.post("/api/v1/articles", json={"url": url, "tags": ["moon"]}).json()
+    article_id = result["article"]["id"]
+    assert scheduler.tick(engine, config, fetch_document=publisher.fetch)
+    client.patch(f"/api/v1/articles/{article_id}", json={"read": True, "action": "archive"})
+    with write(engine) as db:
+        db.get(Article, article_id).published_at = None
+    before = client.get(f"/api/v1/articles/{article_id}").json()
+    assert before["body_html"] and before["saved_at"]
+    publisher.routes[ARTICLE] = (200, {"Content-Type": "text/html"}, b"<div>July 7, 2022</div><h1>New title</h1>")
+    scheduler.queue_publication_backfill(engine)
+    scheduler.queue_publication_backfill(engine)
+    cursor = client.get("/api/v1/sync").json()["cursor"]
+    assert scheduler.tick(engine, config, fetch_document=publisher.fetch)
+    after = client.get(f"/api/v1/articles/{article_id}").json()
+    assert after == {**before, "published_at": int(datetime(2022, 7, 7, tzinfo=UTC).timestamp())}
+    assert client.get("/api/v1/sync", params={"after": cursor}).json()["items"]
+    scheduler.queue_publication_backfill(engine)
+    assert not scheduler.tick(engine, config, fetch_document=publisher.fetch)
+
+
+def test_atom_update_only_orders_without_claiming_publication():
+    data = b"""<feed xmlns="http://www.w3.org/2005/Atom"><title>Test</title>
+    <entry><title>Post</title><link href="https://example.org/a"/>
+    <updated>2022-07-07T00:00:00Z</updated></entry></feed>"""
+    _, entries, _ = feeds.parse_feed(extraction.Document("https://example.org/feed", data, "application/atom+xml"))
+    assert entries[0].published is None
+    assert entries[0].sort_date == int(datetime(2022, 7, 7, tzinfo=UTC).timestamp())
+
+
+def test_new_save_extracts_publication_without_second_fetch(library_backend, publisher):
+    client, engine, config = library_backend
+    publisher.routes[ARTICLE] = (200, {"Content-Type": "text/html"},
+                                 b'<meta property="article:published_time" content="2022-07-07"><h1>Post</h1>')
+    saved = client.post("/api/v1/articles", json={"url": publisher.origin + ARTICLE}).json()["article"]
+    assert scheduler.tick(engine, config, fetch_document=publisher.fetch)
+    scheduler.queue_publication_backfill(engine)
+    assert not scheduler.tick(engine, config, fetch_document=publisher.fetch)
+    assert publisher.requests == [ARTICLE]
+    article = client.get("/api/v1/articles/" + saved["id"]).json()
+    assert article["published_at"] == int(datetime(2022, 7, 7, tzinfo=UTC).timestamp())
+    assert article["saved_at"] == saved["saved_at"]
+
+
+def test_skipped_publication_is_checked_on_restore(library_backend, publisher):
+    client, engine, config = library_backend
+    publisher.routes[ARTICLE] = (200, {"Content-Type": "text/html"}, b"<h1>Post</h1>")
+    saved = client.post("/api/v1/articles", json={"url": publisher.origin + ARTICLE}).json()["article"]
+    path = "/api/v1/articles/" + saved["id"]
+    assert scheduler.tick(engine, config, fetch_document=publisher.fetch)
+    assert client.patch(path, json={"action": "trash"}).json()["location"] == "trash"
+    scheduler.queue_publication_backfill(engine)
+    assert not scheduler.tick(engine, config, fetch_document=publisher.fetch)
+    publisher.routes[ARTICLE] = (200, {"Content-Type": "text/html"}, b"<div>August 27, 2024</div><h1>Post</h1>")
+    assert client.patch(path, json={"action": "restore"}).json()["location"] == "inbox"
+    assert scheduler.tick(engine, config, fetch_document=publisher.fetch)
+    assert client.get(path).json()["published_at"] == int(datetime(2024, 8, 27, tzinfo=UTC).timestamp())

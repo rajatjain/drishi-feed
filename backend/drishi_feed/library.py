@@ -193,6 +193,8 @@ def save_article(db, account_id, url, title, tags, *, document_type="article", s
         "pending", "failed", "unavailable", "quota",
     }:
         enqueue(db, "extract", article.id)
+    elif article.document_type == "article" and first_save and article.published_at is None and article.body:
+        enqueue(db, "publication", article.id)
     update_article(db, article, read=False, action="restore_inbox")
     return article, True
 
@@ -202,6 +204,7 @@ def update_article(db, article, *, read=None, starred=None, action=None, tags=No
         article.read, article.read_at = read, time_ns()
     if starred is not None and starred != article.starred:
         article.starred, article.starred_at = starred, time_ns()
+    was_trashed = article.location == "trash"
     if action == "trash_if_read":
         if (article.document_type == "article" and article.location == "inbox"
                 and article.read and not article.starred):
@@ -220,6 +223,10 @@ def update_article(db, article, *, read=None, starred=None, action=None, tags=No
     elif action == "restore" and article.location != "inbox":
         article.location = (article.trash_origin or "inbox") if article.location == "trash" else "inbox"
         article.trash_origin, article.state_at = None, time_ns()
+    if (was_trashed and article.location != "trash" and article.document_type == "article"
+            and article.saved_at is not None and article.published_at is None
+            and article.content_status not in {"pending", "cleared"}):
+        enqueue(db, "publication", article.id)
     if tags is not None:
         set_tags(db, article, tags, replace=True)
     changed(db, article.account_id, "article", article.id)
