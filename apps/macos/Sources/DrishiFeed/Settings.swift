@@ -83,7 +83,7 @@ struct BasketSettings: View {
         case .ai:
             VStack(spacing: 0) {
                 WorkerSettings().padding(.horizontal, 16).padding(.top, 12)
-                AISettings()
+                AISettings().modifier(FeedAIStyle()).padding(.horizontal, 16).padding(.top, 10)
             }
         case .storage:
             Form {

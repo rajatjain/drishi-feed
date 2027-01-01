@@ -18,7 +18,9 @@ struct FeedAI: ViewModifier {
         FeedAISplit(presented: presented && chat != nil) {
             content
         } sidebar: {
-            if let chat { AISidebar(chat: chat) { presented = false } }
+            if let chat {
+                AISidebar(chat: chat) { presented = false }.modifier(FeedAIStyle(sidebar: true))
+            }
         }
         .onChange(of: presented, initial: true) {
             guard presented, chat == nil else { return }
@@ -29,6 +31,21 @@ struct FeedAI: ViewModifier {
                           pages: pages, options: options, jump: jump)
         }
         .onDisappear { chat?.stop() }
+    }
+}
+
+struct FeedAIStyle: ViewModifier {
+    var sidebar = false
+    @Environment(\.basketStyle) private var style
+    @Environment(\.usesBasketGlass) private var glass
+
+    func body(content: Content) -> some View {
+        content.aiTheme(accent: style.accent, surface: style.color(style.palette.surface), glass: glass)
+            .background {
+                if sidebar {
+                    Color.clear.basketChrome(.sidebar, fallback: style.color(style.palette.sidebar))
+                }
+            }
     }
 }
 
@@ -52,7 +69,6 @@ struct FeedAISplit<Content: View, Sidebar: View>: View {
                 if presented {
                     sidebar()
                         .frame(width: width)
-                        .background(.background)
                     if !compact {
                         FeedAIDivider(width: width, available: proxy.size.width, preferredWidth: $preferredWidth)
                             .frame(width: AISidebarDivider.hitWidth, height: proxy.size.height)
