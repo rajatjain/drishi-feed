@@ -691,7 +691,7 @@ struct ArticleReader: View {
             .font(.system(size: 11))
             .foregroundStyle(style.color(BasketTokens.muted))
             if let recommendation {
-                PickExplanation(pick: recommendation)
+                PickExplanation(pick: recommendation).id(recommendation.id)
             }
             if !article.tags.isEmpty {
                 Text(article.tags.joined(separator: " · "))

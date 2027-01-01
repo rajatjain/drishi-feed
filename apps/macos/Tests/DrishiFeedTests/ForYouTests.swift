@@ -28,6 +28,10 @@ import Testing
     for palette in BasketTokens.palettes {
         for scheme in [ColorScheme.light, .dark] {
             let style = BasketStyle(scheme: scheme, accentName: palette.id)
+            let explanation = PickExplanation(pick: pick).frame(width: 230)
+                .environment(\.basketStyle, style).environment(\.colorScheme, scheme)
+            let height = NSHostingView(rootView: explanation).fittingSize.height
+            #expect(height > 0 && height <= 32)
             let view = HStack(spacing: 0) {
                 ForYouShelf(model: model, selection: .constant([]), leadingInset: 0).frame(width: 230)
                 ReadingProfileEditor(model: model).frame(width: 350)

@@ -146,11 +146,6 @@ struct ArticleRow: View {
                         Text(article.isPDF ? "Page \(position.page)\(total)" : "\(Int(position.offset * 100))%").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                if let recommendation {
-                    Label(recommendation.reason, systemImage: "sparkles")
-                        .font(.callout).foregroundStyle(style.color(BasketTokens.muted))
-                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                }
                 if archive {
                     let sources = [article.feed_ids.isEmpty ? nil : "Subscriptions", article.saved_at == nil ? nil : (article.isDocument ? "Documents" : "Read Later")]
                     Text(sources.compactMap { $0 }.joined(separator: " · "))

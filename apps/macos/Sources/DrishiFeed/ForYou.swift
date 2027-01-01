@@ -333,12 +333,15 @@ struct ReadingProfileEditor: View {
 
 struct PickExplanation: View {
     let pick: ReadingPick
-    @BasketState private var expanded = true
+    @BasketState private var expanded = false
     var body: some View {
         DisclosureGroup("Why this pick · \(pick.formattedScore) / 10", isExpanded: $expanded) {
             Text(pick.reason + " " + pick.detail).frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
         }
-        .font(.callout).padding(10).background(.tint.opacity(0.09), in: .rect(cornerRadius: 6))
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, expanded ? 8 : 2)
+        .background(.tint.opacity(0.09), in: .rect(cornerRadius: 6))
     }
 }
